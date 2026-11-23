@@ -2,16 +2,7 @@
 
 import { useState, useRef, useCallback, useEffect } from 'react'
 import Tesseract from 'tesseract.js'
-
-// Configuración de plataformas
-const CONFIG = {
-  TIKTOK: { width: 1080, height: 1920, ratio: 9 / 16, label: 'TikTok / Reels' },
-  INSTAGRAM_POST: { width: 1080, height: 1080, ratio: 1 / 1, label: 'Post Cuadrado' },
-  LINKEDIN_BANNER: { width: 1200, height: 627, ratio: 1.91 / 1, label: 'LinkedIn / FB' },
-  X_POST: { width: 1600, height: 900, ratio: 16 / 9, label: 'Twitter (X)' },
-} as const
-
-type PlatformKey = keyof typeof CONFIG
+import { CONFIG, cropRect as computeCrop, extractConcepts as findConcepts, type PlatformKey } from '../lib/image'
 
 // Configuración del efecto Aura
 const AURA_COLOR = '#00FFFF'
@@ -71,28 +62,8 @@ export function ImageResizer() {
   }, [])
 
   // Calcular recorte
-  const cropRect = useCallback((img: HTMLImageElement, focal: { x: number; y: number }, platformKey: PlatformKey) => {
-    const { ratio } = CONFIG[platformKey]
-    const sw = img.naturalWidth
-    const sh = img.naturalHeight
-    const srcRatio = sw / sh
-
-    let cropW: number, cropH: number
-    if (srcRatio > ratio) {
-      cropH = sh
-      cropW = sh * ratio
-    } else {
-      cropW = sw
-      cropH = sw / ratio
-    }
-
-    let sx = focal.x * sw - cropW / 2
-    let sy = focal.y * sh - cropH / 2
-    sx = Math.max(0, Math.min(sx, sw - cropW))
-    sy = Math.max(0, Math.min(sy, sh - cropH))
-
-    return { sx, sy, sw: cropW, sh: cropH }
-  }, [])
+  const cropRect = useCallback((img: HTMLImageElement, focal: { x: number; y: number }, platformKey: PlatformKey) =>
+    computeCrop(img.naturalWidth, img.naturalHeight, focal, platformKey), [])
 
   // Aplicar efecto Aura
   const applyAura = useCallback((ctx: CanvasRenderingContext2D, w: number, h: number) => {
@@ -126,25 +97,7 @@ export function ImageResizer() {
   }, [cropRect, applyAura])
 
   // Extraer conceptos técnicos del texto OCR
-  const extractConcepts = useCallback((text: string): string[] => {
-    if (!text) return []
-    const patterns = [
-      /\b[A-Z][a-z]+(?:[A-Z][a-z]+)+\b/g,
-      /\b[A-Z]{2,}(?:_[A-Z0-9]+)+\b/g,
-      /\bv?\d+\.\d+(?:\.\d+)?\b/g,
-      /\b(?:API|SDK|UI|UX|OCR|AI|ML|CSS|HTML|HTTP|REST|JSON|XML|SQL|GPU|CPU|CDN|DOM|ESM)\b/g,
-      /\b[a-z][a-z0-9]*(?:_[a-z0-9]+){1,}\b/g,
-      /\b(?:import|export|const|let|var|async|await|class|extends|return|function|typeof|instanceof)\b/g,
-      /#[0-9a-fA-F]{3,6}\b/g,
-      /\b[a-zA-Z_$][a-zA-Z0-9_$]*\(\)/g,
-    ]
-    const found = new Set<string>()
-    for (const pat of patterns) {
-      const m = text.match(pat)
-      if (m) m.forEach((t) => found.add(t.trim()))
-    }
-    return Array.from(found).filter((t) => t.length > 1)
-  }, [])
+  const extractConcepts = useCallback(findConcepts, [])
 
   // OCR con Tesseract
   const runOcr = useCallback(async (img: HTMLImageElement) => {
@@ -163,7 +116,7 @@ export function ImageResizer() {
       const rawText = result.data.text?.trim() || ''
       const confidence = (result.data.confidence ?? 0) / 100
       const concepts = extractConcepts(rawText)
-      const words = result.data.words?.length || 0
+      const words = rawText.split(/\s+/).filter(Boolean).length
 
       if (rawText.length === 0) {
         setOcrResult({ status: 'empty', confidence: 0, concepts: [], words: 0 })
