@@ -100,11 +100,11 @@ export function ImageResizer() {
   const extractConcepts = useCallback(findConcepts, [])
 
   // OCR con Tesseract
-  const runOcr = useCallback(async (img: HTMLImageElement) => {
+  const runOcr = useCallback(async (file: File) => {
     log('Iniciando escaneo de conceptos técnicos…', 'scanning')
 
     try {
-      const result = await Tesseract.recognize(img, 'eng+spa', {
+      const result = await Tesseract.recognize(file, 'eng+spa', {
         logger: (m) => {
           if (m.status === 'recognizing text') {
             const pct = Math.round((m.progress ?? 0) * 100)
@@ -160,7 +160,7 @@ export function ImageResizer() {
       render(img, { x: 0.5, y: 0.5 }, platform)
 
       log('Vista previa lista — ejecutando OCR técnico…', 'scanning')
-      await runOcr(img)
+      await runOcr(file)  // el File, no el <img>: su blob URL ya se revocó al cargar
     } catch (error) {
       console.error('Process error:', error)
       log('Error procesando la imagen', 'error')
