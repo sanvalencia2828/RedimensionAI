@@ -1,18 +1,7 @@
 'use client'
 
-import { useEffect, useState, useCallback } from 'react'
-
-// Project ID de Reown (para WalletConnect mobile)
-const PROJECT_ID = '877a8bbbfa082040558e6b5a62dcf45b'
-
-interface WalletProvider {
-  request: (args: { method: string; params?: unknown[] }) => Promise<unknown>
-  on: (event: string, callback: (args: unknown) => void) => void
-  isMetaMask?: boolean
-  isCoinbaseWallet?: boolean
-  isPhantom?: boolean
-  providers?: WalletProvider[]
-}
+import { useEffect, useState } from 'react'
+import { findWallet, detectWallets, type WalletProvider } from '@/app/lib/wallet'
 
 declare global {
   interface Window {
@@ -20,160 +9,100 @@ declare global {
   }
 }
 
+const INSTALL_URLS: Record<string, string> = {
+  metamask: 'https://metamask.io/download/',
+  coinbase: 'https://www.coinbase.com/wallet',
+  phantom: 'https://phantom.app/download',
+}
+
+const walletOptions = [
+  { id: 'metamask', name: 'MetaMask', icon: '🦊', color: '#E2761B' },
+  { id: 'coinbase', name: 'Coinbase Wallet', icon: '💰', color: '#0052FF' },
+  { id: 'phantom', name: 'Phantom', icon: '👻', color: '#AB9FF2' },
+]
+
+const truncateAddress = (addr: string) => `${addr.slice(0, 6)}...${addr.slice(-4)}`
+
 export function ConnectButton() {
   const [address, setAddress] = useState<string | null>(null)
   const [isConnecting, setIsConnecting] = useState(false)
   const [showModal, setShowModal] = useState(false)
+  // En estado (no en render) para no romper la hidratación: window no existe en el servidor
   const [availableWallets, setAvailableWallets] = useState<string[]>([])
 
-  // Detectar wallets disponibles
   useEffect(() => {
-    if (typeof window === 'undefined') return
-    
-    const wallets: string[] = []
-    const eth = window.ethereum
-
-    if (eth) {
-      if (eth.providers?.length) {
-        eth.providers.forEach(p => {
-          if (p.isMetaMask) wallets.push('metamask')
-          if (p.isCoinbaseWallet) wallets.push('coinbase')
-          if (p.isPhantom) wallets.push('phantom')
-        })
-      } else {
-        if (eth.isMetaMask) wallets.push('metamask')
-        if (eth.isCoinbaseWallet) wallets.push('coinbase')
-        if (eth.isPhantom) wallets.push('phantom')
-      }
-    }
-    
-    // Siempre mostrar WalletConnect como opción
-    wallets.push('walletconnect')
-    
-    setAvailableWallets([...new Set(wallets)])
+    setAvailableWallets(detectWallets(window.ethereum))
   }, [])
 
-  // Obtener el provider específico
-  const getProvider = useCallback((walletType?: string): WalletProvider | null => {
-    if (typeof window === 'undefined' || !window.ethereum) return null
-    
-    const eth = window.ethereum
-    
-    if (eth.providers?.length && walletType) {
-      const provider = eth.providers.find(p => {
-        if (walletType === 'metamask') return p.isMetaMask
-        if (walletType === 'coinbase') return p.isCoinbaseWallet
-        if (walletType === 'phantom') return p.isPhantom
-        return false
-      })
-      if (provider) return provider
-    }
-    
-    return eth
-  }, [])
-
-  // Conectar con una wallet específica
-  const connectWallet = useCallback(async (walletType: string) => {
-    setIsConnecting(true)
+  async function connectWallet(walletType: string) {
     setShowModal(false)
+    const provider = findWallet(window.ethereum, walletType)
+    if (!provider) {
+      window.open(INSTALL_URLS[walletType], '_blank')
+      return
+    }
 
+    setIsConnecting(true)
     try {
-      if (walletType === 'walletconnect') {
-        // Para WalletConnect, abrir el link oficial
-        window.open(`https://walletconnect.com/explorer?projectId=${PROJECT_ID}`, '_blank')
-        setIsConnecting(false)
-        return
-      }
-
-      const provider = getProvider(walletType)
-      
-      if (!provider) {
-        // Redirigir a la página de instalación
-        const urls: Record<string, string> = {
-          metamask: 'https://metamask.io/download/',
-          coinbase: 'https://www.coinbase.com/wallet',
-          phantom: 'https://phantom.app/download'
-        }
-        window.open(urls[walletType] || urls.metamask, '_blank')
-        setIsConnecting(false)
-        return
-      }
-
-      const accounts = await provider.request({ 
-        method: 'eth_requestAccounts' 
-      }) as string[]
-      
-      if (accounts && accounts.length > 0) {
-        setAddress(accounts[0])
+      const accounts = await provider.request({ method: 'eth_requestAccounts' }) as string[]
+      if (accounts?.length) {
         localStorage.setItem('connectedWallet', walletType)
+        setAddress(accounts[0])
       }
-    } catch (error: unknown) {
-      const err = error as { code?: number }
-      console.error('Error connecting:', err)
-      if (err.code === 4001) {
-        // Usuario canceló
-      }
+    } catch (error) {
+      console.error('Error connecting:', error)
     } finally {
       setIsConnecting(false)
     }
-  }, [getProvider])
+  }
 
-  // Desconectar
-  const disconnect = useCallback(() => {
+  function disconnect() {
     setAddress(null)
     localStorage.removeItem('connectedWallet')
-  }, [])
+  }
 
-  // Copiar dirección
-  const copyAddress = useCallback(() => {
-    if (address) {
-      navigator.clipboard.writeText(address)
-    }
-  }, [address])
-
-  // Verificar conexión existente
+  // Restaurar la conexión guardada
   useEffect(() => {
     const savedWallet = localStorage.getItem('connectedWallet')
     if (!savedWallet) return
-
-    const provider = getProvider(savedWallet)
+    const provider = findWallet(window.ethereum, savedWallet)
     if (!provider) return
 
     provider.request({ method: 'eth_accounts' })
       .then((accounts) => {
         const accs = accounts as string[]
-        if (accs && accs.length > 0) {
-          setAddress(accs[0])
-        }
+        if (accs?.length) setAddress(accs[0])
       })
       .catch(() => {})
+  }, [])
 
-    // Escuchar cambios
-    provider.on('accountsChanged', (accounts: unknown) => {
+  // Escuchar cambios de cuenta mientras haya una conectada (también tras el primer connect)
+  useEffect(() => {
+    if (!address) return
+    const provider = findWallet(window.ethereum, localStorage.getItem('connectedWallet') ?? undefined)
+    if (!provider) return
+
+    const onAccountsChanged = (accounts: unknown) => {
       const accs = accounts as string[]
-      if (accs && accs.length > 0) {
-        setAddress(accs[0])
-      } else {
-        setAddress(null)
-      }
-    })
-  }, [getProvider])
+      setAddress(accs?.length ? accs[0] : null)
+    }
+    provider.on('accountsChanged', onAccountsChanged)
+    return () => provider.removeListener?.('accountsChanged', onAccountsChanged)
+  }, [address])
 
-  const truncateAddress = (addr: string) => `${addr.slice(0, 6)}...${addr.slice(-4)}`
-
-  // Wallet options con iconos
-  const walletOptions = [
-    { id: 'metamask', name: 'MetaMask', icon: '🦊', color: '#E2761B' },
-    { id: 'coinbase', name: 'Coinbase Wallet', icon: '💰', color: '#0052FF' },
-    { id: 'phantom', name: 'Phantom', icon: '👻', color: '#AB9FF2' },
-    { id: 'walletconnect', name: 'WalletConnect', icon: '🔗', color: '#3B99FC' },
-  ]
+  // Cerrar el modal con Escape
+  useEffect(() => {
+    if (!showModal) return
+    const onKeyDown = (e: KeyboardEvent) => { if (e.key === 'Escape') setShowModal(false) }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [showModal])
 
   if (address) {
     return (
       <div className="wallet-info connected">
         <button
-          onClick={copyAddress}
+          onClick={() => navigator.clipboard.writeText(address)}
           className="wallet-address"
           title={`${address} (click para copiar)`}
         >
@@ -183,6 +112,7 @@ export function ConnectButton() {
           onClick={disconnect}
           className="btn-disconnect"
           title="Desconectar"
+          aria-label="Desconectar"
         >
           ✕
         </button>
@@ -192,8 +122,8 @@ export function ConnectButton() {
 
   return (
     <>
-      <button 
-        onClick={() => setShowModal(true)} 
+      <button
+        onClick={() => setShowModal(true)}
         className="btn-wallet"
         disabled={isConnecting}
       >
@@ -206,11 +136,19 @@ export function ConnectButton() {
       {/* Modal de selección de wallet */}
       {showModal && (
         <div className="wallet-modal" onClick={() => setShowModal(false)}>
-          <div className="wallet-modal-content" onClick={e => e.stopPropagation()}>
+          <div
+            className="wallet-modal-content"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="wallet-modal-title"
+            onClick={e => e.stopPropagation()}
+          >
             <div className="wallet-modal-header">
-              <h3>Conecta tu Wallet</h3>
-              <button 
+              <h3 id="wallet-modal-title">Conecta tu Wallet</h3>
+              <button
                 className="wallet-modal-close"
+                aria-label="Cerrar"
+                autoFocus
                 onClick={() => setShowModal(false)}
               >
                 ✕
@@ -227,21 +165,12 @@ export function ConnectButton() {
                   <span className="wallet-option-icon">{wallet.icon}</span>
                   <div className="wallet-option-info">
                     <strong>{wallet.name}</strong>
-                    <small>
-                      {availableWallets.includes(wallet.id) && wallet.id !== 'walletconnect'
-                        ? 'Detectado' 
-                        : wallet.id === 'walletconnect' 
-                          ? 'Escanear QR'
-                          : 'Instalar'}
-                    </small>
+                    <small>{availableWallets.includes(wallet.id) ? 'Detectado' : 'Instalar'}</small>
                   </div>
                   <span className="wallet-option-arrow">→</span>
                 </button>
               ))}
             </div>
-            <p className="wallet-modal-footer">
-              Proyecto ID: {PROJECT_ID.slice(0, 8)}...
-            </p>
           </div>
         </div>
       )}
