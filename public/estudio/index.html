@@ -1,0 +1,397 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Cuaderno de estudio con video · RedimensionAI</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&family=Space+Grotesk:wght@500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0a0d18);--ink:light-dark(#0b0f1c,#e8ecfa);--mut:light-dark(#4a5470,#9aa5c4);--zone:light-dark(#eef2ff,#141a2e);--line:light-dark(#d5dcf3,#26304d);--co:#1240e0;--co2:light-dark(#1240e0,#7f9bff);--ok:light-dark(#0b7a43,#4fd18b);--okb:light-dark(#e3f6ec,#0f2a1d);--bad:light-dark(#b3261e,#ff8a80);--badb:light-dark(#fdecea,#2e1413);--split:62%}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;display:flex;flex-direction:column}
+h1,h2,h3{font-family:"Space Grotesk",Inter,sans-serif;line-height:1.1;margin:0}
+button,label.btn,select{font:500 15px/1 Inter,sans-serif;min-height:44px;border-radius:8px;cursor:pointer}
+button:focus-visible,label.btn:focus-within,select:focus-visible,textarea:focus-visible,.handle:focus-visible{outline:3px solid #ffb800;outline-offset:2px}
+header{background:var(--co);color:#fff;padding:12px clamp(16px,3vw,28px);display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+header h1{font-size:clamp(20px,2.6vw,28px);font-weight:600;flex:1 1 280px}
+header .sub{display:block;font:400 14px/1.4 Inter,sans-serif;opacity:.85;margin-top:4px}
+header a.back{color:#fff;font-size:14px;opacity:.9}
+.tools{display:flex;flex-wrap:wrap;gap:8px}
+.tools button,.tools label.btn{background:#ffffff1f;color:#fff;border:1px solid #ffffff55;padding:0 14px;display:inline-flex;align-items:center;gap:6px}
+.tools button[aria-pressed=true]{background:#fff;color:var(--co)}
+.tools input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+main{flex:1;display:grid;grid-template-columns:var(--split) 14px minmax(0,1fr);min-height:0}
+.vid{background:#05070f;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:12px;min-height:0;position:relative}
+.vid video{width:100%;max-height:calc(100% - 30px);aspect-ratio:var(--ar,16/9);background:#000;border-radius:6px;display:block;object-fit:contain}
+.vinfo{color:#9aa5c4;font-size:13px;margin-top:8px;display:flex;gap:14px;flex-wrap:wrap;justify-content:center}
+.handle{background:var(--zone);border-inline:1px solid var(--line);cursor:col-resize;display:grid;place-items:center;touch-action:none}
+.handle::after{content:"";width:4px;height:44px;border-radius:2px;background:var(--co2);opacity:.6}
+.panel{overflow:auto;padding:clamp(16px,2.4vw,28px);display:flex;flex-direction:column;gap:18px}
+.tabs{display:flex;gap:6px;border-bottom:1px solid var(--line);position:sticky;top:calc(-1*clamp(16px,2.4vw,28px));background:var(--bg);padding-top:6px;z-index:1}
+.tabs button{background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:var(--mut);padding:0 12px}
+.tabs button[aria-selected=true]{color:var(--ink);border-color:var(--co2);font-weight:600}
+section[hidden]{display:none}
+section h2{font-size:clamp(24px,2.6vw,32px);font-weight:600;margin-bottom:12px}
+section p{margin:0 0 12px;max-width:68ch}
+.xy{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,190px),1fr));gap:10px;margin-top:6px}
+.xy div{background:var(--zone);border-radius:10px;padding:14px 16px}
+.xy b{font:600 30px/1 "Space Grotesk",sans-serif;color:var(--co2);display:block;margin-bottom:6px}
+.flow{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-top:14px;font-size:15px}
+.flow span{background:var(--zone);padding:8px 12px;border-radius:999px}
+.flow span.hit{background:var(--co);color:#fff}
+.case{background:var(--zone);border-radius:10px;padding:16px 18px;font-size:16px}
+.ask{font:600 20px/1.25 "Space Grotesk",sans-serif;margin:16px 0 10px}
+.opts{display:grid;gap:10px;list-style:none;padding:0;margin:0}
+.opts button{width:100%;text-align:start;background:var(--bg);color:var(--ink);border:1.5px solid var(--line);padding:12px 14px;line-height:1.45;display:grid;grid-template-columns:30px 1fr;gap:10px;align-items:start}
+.opts button:hover:not(:disabled){border-color:var(--co2)}
+.opts .k{font:600 15px/30px "Space Grotesk",sans-serif;width:30px;height:30px;border-radius:50%;background:var(--zone);text-align:center}
+.opts .ok{border-color:var(--ok);background:var(--okb)}.opts .ok .k{background:var(--ok);color:#fff}
+.opts .bad{border-color:var(--bad);background:var(--badb)}.opts .bad .k{background:var(--bad);color:#fff}
+.opts button:disabled{cursor:default}
+.opts small{display:block;color:var(--mut);margin-top:6px;font-size:14px}
+.fb{border-radius:10px;padding:16px 18px;border-inline-start:5px solid var(--ok);background:var(--okb)}
+.fb.no{border-color:var(--bad);background:var(--badb)}
+.fb h3{font-size:20px;margin-bottom:8px}
+.row{display:flex;flex-wrap:wrap;gap:8px;margin-top:12px}
+.pri{background:var(--co);color:#fff;border:0;padding:0 16px}
+.sec{background:none;color:var(--co2);border:1.5px solid var(--co2);padding:0 16px}
+textarea{width:100%;min-height:96px;font:16px/1.5 Inter,sans-serif;padding:10px 12px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);resize:vertical}
+.notes{list-style:none;padding:0;margin:14px 0 0;display:grid;gap:8px}
+.notes li{display:grid;grid-template-columns:auto 1fr auto;gap:10px;align-items:start;background:var(--zone);border-radius:8px;padding:8px 10px}
+.notes .t{background:var(--co);color:#fff;border:0;padding:0 10px;min-height:36px;font-variant-numeric:tabular-nums}
+.notes .x{background:none;border:0;color:var(--mut);min-height:36px;padding:0 8px}
+.notes p{margin:6px 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.hint{color:var(--mut);font-size:14px;margin:0}
+.score{font:600 15px/1 Inter,sans-serif;color:var(--mut)}
+/* Disposiciones */
+body.stack main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 14px minmax(0,1fr)}
+body.stack .vid{height:var(--vh,55vh)}
+body.stack .handle{cursor:row-resize}body.stack .handle::after{width:44px;height:4px}
+body.cine main{grid-template-columns:minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+body.cine .handle,body.cine .panel{display:none}
+@media(max-width:760px){body:not(.cine) main{grid-template-columns:minmax(0,1fr);grid-template-rows:auto 14px auto}body:not(.cine) .vid{height:auto}.handle{display:none}main{overflow:visible}html,body{height:auto}.panel{overflow:visible}.tabs{top:0}}
+@media(prefers-reduced-motion:no-preference){.opts button,.tabs button{transition:border-color .15s,background .15s}}
+
+select{background:#ffffff1f;color:#fff;border:1px solid #ffffff55;padding:0 10px;max-width:100%}
+select option{color:#0b0f1c}
+.ts{background:var(--co);color:#fff;border:0;padding:0 8px;min-height:30px;border-radius:6px;font:600 13px/1 Inter,sans-serif;font-variant-numeric:tabular-nums;margin-inline-end:8px;cursor:pointer}
+.kp{list-style:none;padding:0;margin:0 0 12px;display:grid;gap:8px}
+.kp li{display:flex;align-items:baseline;gap:4px}
+.gl{display:grid;gap:8px;margin:0}
+.gl div{background:var(--zone);border-radius:8px;padding:10px 12px}
+.gl dt{font-weight:600}.gl dd{margin:4px 0 0}
+.src{font-size:13px;color:var(--mut);border-top:1px solid var(--line);padding-top:10px;margin-top:6px}
+.trc{display:grid;gap:2px}
+.trc p{margin:0;padding:6px 8px;border-radius:6px;cursor:pointer;max-width:none}
+.trc p:hover{background:var(--zone)}
+.trc p.on{background:var(--zone);box-shadow:inset 4px 0 0 var(--co2)}
+.trc p span{color:var(--mut);font:500 12px/1 Inter,sans-serif;font-variant-numeric:tabular-nums;margin-inline-end:8px}
+.trc p small{display:block;color:var(--mut);font-size:13px}
+.tbar{display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:10px}
+.tbar input{flex:1 1 180px;min-height:40px;border-radius:8px;border:1.5px solid var(--line);background:var(--bg);color:var(--ink);padding:0 10px;font:15px Inter,sans-serif}
+.tbar select,.tbar button{background:var(--bg);color:var(--ink);border:1.5px solid var(--line);padding:0 10px;min-height:40px}
+.imgs{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px;list-style:none;padding:0;margin:14px 0 0}
+.imgs li{background:var(--zone);border-radius:8px;padding:8px;display:grid;gap:6px}
+.imgs img{width:100%;aspect-ratio:4/3;object-fit:cover;border-radius:6px;background:#000}
+.imgs .r{display:flex;justify-content:space-between;align-items:center;gap:6px;font-size:13px}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:18px;text-align:center;color:var(--mut)}
+.drop.over{border-color:var(--co2);color:var(--ink)}
+.tabs{overflow-x:auto;flex:none;scrollbar-width:thin}
+.tabs button{white-space:nowrap;flex:none}
+</style>
+</head>
+<body>
+<header>
+  <h1 id="ttl">Cuaderno de estudio<span class="sub" id="vt">Video + panel de estudio</span></h1>
+  <a class="back" href="/">← Volver a RedimensionAI</a>
+  <div class="tools" role="toolbar" aria-label="Video, disposición y archivos">
+    <select id="sel" aria-label="Elegir video"></select>
+    <select id="sub" aria-label="Subtítulos"><option value="es">Subtítulos: español</option><option value="en">Subtítulos: inglés</option><option value="off">Sin subtítulos</option></select>
+    <button id="l-side" aria-pressed="true" title="Video a la izquierda, estudio a la derecha">Lado a lado</button>
+    <button id="l-stack" aria-pressed="false" title="Video arriba, estudio abajo">Apilado</button>
+    <button id="l-cine" aria-pressed="false" title="Solo el video">Cine</button>
+    <button id="fit" title="Ajusta el divisor a la proporción del video">Ajustar al video</button>
+    <label class="btn" title="Usa otro archivo de video para este tema">Cargar video<input type="file" id="fv" accept="video/*"></label>
+    <label class="btn" title="Carga otro archivo de estudio en JSON">Cargar JSON<input type="file" id="fj" accept="application/json,.json"></label>
+    <button id="exp" title="Descarga el JSON con tus notas e imágenes">Exportar JSON</button>
+  </div>
+</header>
+<main id="m">
+  <div class="vid" id="vbox">
+    <video id="v" controls playsinline preload="metadata"></video>
+    <div class="vinfo"><span id="dim">Cargando video…</span><span id="cur">0:00</span></div>
+  </div>
+  <div class="handle" id="h" role="separator" tabindex="0" aria-label="Arrastra para redimensionar el video y el panel" aria-orientation="vertical" aria-valuemin="25" aria-valuemax="80" aria-valuenow="62"></div>
+  <div class="panel" id="p">
+    <div class="tabs" role="tablist">
+      <button role="tab" id="t-resumen" aria-controls="s-resumen">Resumen</button>
+      <button role="tab" id="t-trans" aria-controls="s-trans">Transcripción</button>
+      <button role="tab" id="t-preg" aria-controls="s-preg">Preguntas <span class="score" id="sc"></span></button>
+      <button role="tab" id="t-tema" aria-controls="s-tema">Problema XY</button>
+      <button role="tab" id="t-notas" aria-controls="s-notas">Notas</button>
+      <button role="tab" id="t-img" aria-controls="s-img">Imágenes</button>
+    </div>
+    <section id="s-resumen" role="tabpanel"><p class="hint">Cargando contenido…</p></section>
+    <section id="s-trans" role="tabpanel" hidden>
+      <div class="tbar"><input id="q" type="search" placeholder="Buscar en la transcripción…" aria-label="Buscar en la transcripción"><select id="tl" aria-label="Idioma de la transcripción"><option value="es">Español</option><option value="en">Inglés (original)</option><option value="both">Ambos</option></select><button id="dl" title="Descargar subtítulos .vtt">Descargar .vtt</button></div>
+      <div class="trc" id="trc"></div>
+    </section>
+    <section id="s-preg" role="tabpanel" hidden></section>
+    <section id="s-tema" role="tabpanel" hidden></section>
+    <section id="s-notas" role="tabpanel" hidden>
+      <h2>Tus notas</h2>
+      <p class="hint">Cada nota guarda el video y el minuto. Pulsa el minuto para volver a ese punto. Se guardan solo en este navegador.</p>
+      <textarea id="nota" placeholder="Escribe lo que quieres recordar…"></textarea>
+      <div class="row"><button class="pri" id="add">Añadir nota en <span id="nt">0:00</span></button><button class="sec" id="cp">Copiar notas</button></div>
+      <ul class="notes" id="nl"></ul>
+    </section>
+    <section id="s-img" role="tabpanel" hidden>
+      <h2>Imágenes</h2>
+      <p class="hint">Agrega imágenes y quedan unidas al video y al minuto actual. Se guardan en este navegador y salen en «Exportar JSON», listas para transformarlas después.</p>
+      <label class="drop" id="drop">Arrastra imágenes aquí o <u>elige archivos</u><input type="file" id="fi" accept="image/*" multiple style="position:absolute;opacity:0;width:1px;height:1px"></label>
+      <ul class="imgs" id="il"></ul>
+    </section>
+  </div>
+</main>
+<script>
+{
+const $=i=>document.getElementById(i);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const fmt=t=>{t=Math.max(0,Math.floor(t||0));const h=Math.floor(t/3600),m=Math.floor(t%3600/60),s=String(t%60).padStart(2,'0');return h?`${h}:${String(m).padStart(2,'0')}:${s}`:`${m}:${s}`};
+const vtt=t=>{const ms=Math.round((t%1)*1000);t=Math.floor(t);return `${String(Math.floor(t/3600)).padStart(2,'0')}:${String(Math.floor(t%3600/60)).padStart(2,'0')}:${String(t%60).padStart(2,'0')}.${String(ms).padStart(3,'0')}`};
+const store={get(k,d){try{return JSON.parse(localStorage.getItem('cuaderno:'+k))??d}catch{return d}},set(k,v){try{localStorage.setItem('cuaderno:'+k,JSON.stringify(v))}catch{}}};
+const v=$('v'),root=document.documentElement,L='ABCD';
+let data=null,cur=null,ans=store.get('ans',{}),notes=store.get('notes',[]),layout=store.get('layout','side'),split=store.get('split',null),vh=store.get('vh',null);
+let subLang=store.get('sub','es'),trLang=store.get('tl','es'),blobs={},trackUrls=[];
+
+/* ---------- Disposición y redimensionado ---------- */
+function setLayout(l){
+  layout=l;store.set('layout',l);
+  document.body.classList.toggle('stack',l==='stack');document.body.classList.toggle('cine',l==='cine');
+  for(const k of['side','stack','cine'])$('l-'+k).setAttribute('aria-pressed',k===l);
+  $('h').setAttribute('aria-orientation',l==='stack'?'horizontal':'vertical');
+  applySize();
+}
+function applySize(){
+  if(split)root.style.setProperty('--split',split+'%');
+  if(vh)root.style.setProperty('--vh',vh+'px');
+  $('h').setAttribute('aria-valuenow',Math.round(layout==='stack'?(vh||0)/innerHeight*100:split||62));
+}
+function fitToVideo(){
+  const ar=(v.videoWidth&&v.videoHeight)?v.videoWidth/v.videoHeight:16/9;
+  const mh=$('m').clientHeight||innerHeight*.8,mw=$('m').clientWidth||innerWidth;
+  if(layout==='stack'){vh=Math.round(Math.min(mw/ar+60,innerHeight*.7));store.set('vh',vh)}
+  else{const want=(mh-60)*ar+24;split=Math.round(Math.min(64,Math.max(30,want/mw*100)));store.set('split',split)}
+  applySize();
+}
+for(const k of['side','stack','cine'])$('l-'+k).addEventListener('click',()=>setLayout(k));
+$('fit').addEventListener('click',fitToVideo);
+const h=$('h');
+h.addEventListener('pointerdown',e=>{
+  h.setPointerCapture(e.pointerId);
+  const r=$('m').getBoundingClientRect();
+  const mv=ev=>{
+    if(layout==='stack'){vh=Math.round(Math.min(r.height-120,Math.max(140,ev.clientY-r.top)))}
+    else{split=Math.round(Math.min(80,Math.max(25,(ev.clientX-r.left)/r.width*100))*10)/10}
+    applySize();
+  };
+  const up=()=>{h.removeEventListener('pointermove',mv);h.removeEventListener('pointerup',up);store.set('split',split);store.set('vh',vh)};
+  h.addEventListener('pointermove',mv);h.addEventListener('pointerup',up);
+});
+h.addEventListener('keydown',e=>{
+  const d={ArrowLeft:-2,ArrowUp:-2,ArrowRight:2,ArrowDown:2}[e.key];if(!d)return;e.preventDefault();
+  if(layout==='stack'){vh=Math.max(140,(vh||innerHeight*.55)+d*10);store.set('vh',vh)}
+  else{split=Math.min(80,Math.max(25,(split||62)+d));store.set('split',split)}
+  applySize();
+});
+h.addEventListener('dblclick',fitToVideo);
+
+/* ---------- Video y subtítulos ---------- */
+const seek=t=>{v.currentTime=+t;v.play().catch(()=>{})};
+v.addEventListener('loadedmetadata',()=>{
+  const w=v.videoWidth,hh=v.videoHeight;
+  root.style.setProperty('--ar',w&&hh?`${w}/${hh}`:'16/9');
+  $('dim').textContent=w?`${w}×${hh} px · ${fmt(v.duration)}`:'Video listo';
+  fitToVideo();applySub();
+});
+v.addEventListener('error',()=>{$('dim').textContent=`No encuentro «${cur?.archivo||'el video'}» junto a esta página. Usa «Cargar video».`});
+let lastOn=-1;
+v.addEventListener('timeupdate',()=>{
+  $('cur').textContent=fmt(v.currentTime);$('nt').textContent=fmt(v.currentTime);
+  const tr=cur?.transcripcion||[];const i=tr.findIndex(s=>v.currentTime>=s.inicio&&v.currentTime<s.fin+.3);
+  if(i!==lastOn){lastOn=i;document.querySelectorAll('#trc p.on').forEach(p=>p.classList.remove('on'));
+    const p=document.querySelector(`#trc p[data-i="${i}"]`);if(p){p.classList.add('on');if(!$('s-trans').hidden&&!$('q').value)p.scrollIntoView({block:'nearest'})}}
+});
+function vttText(lang){return 'WEBVTT\n\n'+(cur.transcripcion||[]).map((s,i)=>`${i+1}\n${vtt(s.inicio)} --> ${vtt(s.fin)}\n${s[lang]||''}\n`).join('\n')}
+function buildTracks(){
+  for(const t of v.textTracks)t.mode='disabled';v.querySelectorAll('track').forEach(t=>t.remove());trackUrls.forEach(u=>URL.revokeObjectURL(u));trackUrls=[];
+  for(const [lang,label] of [['es','Español'],['en','English']]){
+    const u=URL.createObjectURL(new Blob([vttText(lang)],{type:'text/vtt'}));trackUrls.push(u);
+    const t=document.createElement('track');t.kind='subtitles';t.srclang=lang;t.label=label;t.src=u;v.appendChild(t);
+  }
+  applySub();
+}
+function applySub(){for(const t of v.textTracks)t.mode=(t.language===subLang)?'showing':'disabled'}
+$('sub').value=subLang;
+$('sub').addEventListener('change',e=>{subLang=e.target.value;store.set('sub',subLang);applySub()});
+$('fv').addEventListener('change',e=>{
+  const f=e.target.files[0];if(!f||!cur)return;
+  if(blobs[cur.id])URL.revokeObjectURL(blobs[cur.id]);
+  blobs[cur.id]=URL.createObjectURL(f);v.src=blobs[cur.id];$('vt').textContent=`${cur.titulo} · ${f.name}`;v.load();
+});
+
+/* ---------- Contenido ---------- */
+function pick(id){
+  cur=data.videos.find(x=>x.id===id)||data.videos[0];store.set('video',cur.id);$('sel').value=cur.id;
+  $('vt').textContent=cur.titulo_original&&!cur.titulo_original.startsWith('(')?`${cur.titulo} · ${cur.titulo_original}`:cur.titulo;
+  v.src=blobs[cur.id]||cur.archivo;v.load();buildTracks();lastOn=-1;
+  renderResumen();renderTrans();renderQ();renderNotes();renderImgs();
+}
+function render(){
+  $('ttl').firstChild.textContent=data.titulo||'Cuaderno de estudio';
+  $('sel').innerHTML=data.videos.map((x,i)=>`<option value="${esc(x.id)}">${i+1}. ${esc(x.titulo)}</option>`).join('');
+  renderTema();pick(store.get('video',data.videos[0].id));
+}
+const tsb=t=>`<button class="ts" data-seek="${+t}" title="Ir a este punto del video">${fmt(t)}</button>`;
+function renderResumen(){
+  const c=cur;
+  $('s-resumen').innerHTML=`<h2>${esc(c.titulo)}</h2>${(c.resumen||[]).map(p=>`<p>${esc(p)}</p>`).join('')}
+    <h3 style="margin:8px 0 10px">Puntos clave</h3><ul class="kp">${(c.puntos_clave||[]).map(k=>`<li>${tsb(k.t)}<span>${esc(k.texto)}</span></li>`).join('')}</ul>
+    <h3 style="margin:8px 0 10px">Glosario</h3><dl class="gl">${(c.glosario||[]).map(g=>`<div><dt>${tsb(g.t)}${esc(g.termino)}</dt><dd>${esc(g.definicion)}</dd></div>`).join('')}</dl>
+    <p class="src">Fuente: ${esc(c.fuente||'')}</p>`;
+}
+function renderTrans(){
+  const q=$('q').value.trim().toLowerCase(),lang=trLang;
+  $('tl').value=lang;
+  $('trc').innerHTML=(cur.transcripcion||[]).map((s,i)=>{
+    if(q&&!(s.es+' '+s.en).toLowerCase().includes(q))return'';
+    const main=lang==='en'?s.en:s.es;
+    return `<p data-i="${i}" data-seek="${s.inicio}"><span>${fmt(s.inicio)}</span>${esc(main)}${lang==='both'?`<small>${esc(s.en)}</small>`:''}</p>`}).join('')||'<p class="hint">Sin resultados.</p>';
+}
+$('q').addEventListener('input',renderTrans);
+$('tl').addEventListener('change',e=>{trLang=e.target.value;store.set('tl',trLang);renderTrans()});
+$('dl').addEventListener('click',()=>{
+  const lang=trLang==='en'?'en':'es',a=document.createElement('a');
+  a.href=URL.createObjectURL(new Blob([vttText(lang)],{type:'text/vtt'}));a.download=`${cur.id}.${lang}.vtt`;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-seek]');if(b&&!b.closest('.notes'))seek(b.dataset.seek)});
+
+function qHtml(qs,prefix,withSeek){
+  let ok=0;
+  const html=qs.map((q,qi)=>{
+    const a=ans[q.id],done=a!=null;if(done&&a===q.correcta)ok++;
+    return `<article data-q="${qi}" data-set="${prefix}">
+      <h2>Pregunta ${qi+1}</h2>
+      ${q.enunciado?`<div class="case">${esc(q.enunciado)}</div>`:''}
+      <p class="ask">${esc(q.pregunta)}</p>
+      <ul class="opts">${q.opciones.map((o,i)=>{
+        const cls=done?(i===q.correcta?'ok':i===a?'bad':''):'';
+        const why=done&&i!==q.correcta&&q.porque_no?.[i]&&(i===a)?`<small>${esc(q.porque_no[i])}</small>`:'';
+        return `<li><button data-o="${i}" class="${cls}" ${done?'disabled':''}><span class="k">${L[i]||i+1}</span><span>${esc(o)}${why}</span></button></li>`}).join('')}</ul>
+      ${done?`<div class="fb ${a===q.correcta?'':'no'}" role="status" style="margin-top:14px"><h3>${a===q.correcta?'Correcto':'No es la mejor opción'}</h3><p>${esc(q.explicacion)}</p>
+        ${a!==q.correcta?`<p><b>Respuesta correcta: ${L[q.correcta]}.</b> ${esc(q.opciones[q.correcta])}</p>`:''}
+        <div class="row">${withSeek&&q.t!=null?`<button class="pri" data-seek="${+q.t}">Ver en el video (${fmt(q.t)})</button>`:''}<button class="sec" data-r="${esc(q.id)}">Volver a intentarlo</button></div></div>`
+      :`<p class="hint" style="margin-top:12px">Al elegir una opción el video se pausa para que leas la explicación.</p>`}
+    </article>`}).join('');
+  return {html,ok};
+}
+function renderQ(){
+  const qs=cur.preguntas||[];const r=qHtml(qs,'v',true);
+  $('s-preg').innerHTML=r.html||'<p class="hint">Este video no trae preguntas.</p>';
+  const n=qs.filter(q=>ans[q.id]!=null).length;$('sc').textContent=n?`${r.ok}/${qs.length}`:'';
+}
+function renderTema(){
+  const t=(data.temas||[])[0];if(!t){$('s-tema').innerHTML='<p class="hint">Sin temas extra.</p>';return}
+  const c=t.concepto||{};const r=qHtml(t.preguntas||[],'t',false);
+  $('s-tema').innerHTML=`<h2>${esc(c.titulo||t.titulo)}</h2>${(c.texto||[]).map(p=>`<p>${esc(p)}</p>`).join('')}
+    <div class="xy"><div><b>X</b>${esc(c.x)}</div><div><b>Y</b>${esc(c.y)}</div></div>
+    <div class="flow" aria-label="Qué hacer ante una petición"><span>Recibes una petición (X)</span>→<span class="hit">Preguntas qué se quiere resolver (Y)</span>→<span>Analizas la causa raíz</span>→<span>Entregas los datos que de verdad ayudan</span></div>
+    <p class="src">${esc(t.fuente||'')}</p>${r.html}`;
+}
+function onQ(e){
+  const b=e.target.closest('button');if(!b||b.dataset.seek)return;
+  if(b.dataset.r){delete ans[b.dataset.r];store.set('ans',ans);renderQ();renderTema();return}
+  if(b.dataset.o==null)return;
+  const art=b.closest('article'),set=art.dataset.set==='t'?data.temas[0].preguntas:cur.preguntas;
+  const q=set[+art.dataset.q];ans[q.id]=+b.dataset.o;store.set('ans',ans);v.pause();renderQ();renderTema();
+}
+$('s-preg').addEventListener('click',onQ);$('s-tema').addEventListener('click',onQ);
+$('sel').addEventListener('change',e=>pick(e.target.value));
+$('fj').addEventListener('change',async e=>{
+  const f=e.target.files[0];if(!f)return;
+  try{let d=JSON.parse(await f.text());
+    if(!d.videos&&(d.preguntas||d.concepto))d={titulo:d.titulo,videos:[{id:'video',archivo:d.video?.src||'video.mp4',titulo:d.video?.titulo||d.titulo,resumen:[],transcripcion:[],preguntas:[]}],temas:[{id:'xy',titulo:d.concepto?.titulo,concepto:d.concepto,preguntas:d.preguntas||[]}]};
+    if(!d.videos?.length)throw 0;data=d;render()}
+  catch{$('s-resumen').insertAdjacentHTML('afterbegin','<p class="hint" role="alert">Ese JSON no tiene el formato esperado.</p>');tab('resumen')}
+});
+
+/* ---------- Pestañas ---------- */
+const TABS=['resumen','trans','preg','tema','notas','img'];
+function tab(k){for(const t of TABS){$('t-'+t).setAttribute('aria-selected',t===k);$('s-'+t).hidden=t!==k}store.set('tab',k)}
+for(const t of TABS)$('t-'+t).addEventListener('click',()=>tab(t));
+
+/* ---------- Notas ---------- */
+function renderNotes(){
+  $('nl').innerHTML=notes.filter(n=>(n.video||cur.id)===cur.id).sort((a,b)=>a.t-b.t).map(n=>`<li><button class="t" data-t="${+n.t}" title="Ir a este punto">${fmt(n.t)}</button><p>${esc(n.txt)}</p><button class="x" data-del="${esc(n.id)}" aria-label="Borrar nota">✕</button></li>`).join('');
+}
+$('add').addEventListener('click',()=>{
+  const txt=$('nota').value.trim();if(!txt)return $('nota').focus();
+  notes.push({id:Date.now().toString(36),video:cur.id,t:Math.floor(v.currentTime||0),txt,creada:new Date().toISOString()});
+  store.set('notes',notes);$('nota').value='';renderNotes();
+});
+$('nl').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.t!=null)seek(b.dataset.t);
+  if(b.dataset.del){notes=notes.filter(n=>n.id!==b.dataset.del);store.set('notes',notes);renderNotes()}
+});
+$('cp').addEventListener('click',async()=>{
+  const t=notes.filter(n=>(n.video||cur.id)===cur.id).sort((a,b)=>a.t-b.t).map(n=>`[${fmt(n.t)}] ${n.txt}`).join('\n');
+  try{await navigator.clipboard.writeText(t||'(sin notas)');$('cp').textContent='Copiado'}catch{$('cp').textContent='No se pudo copiar'}
+  setTimeout(()=>$('cp').textContent='Copiar notas',1600);
+});
+
+/* ---------- Imágenes (IndexedDB) ---------- */
+let dbp=null;const db=()=>dbp||(dbp=new Promise((ok,ko)=>{const r=indexedDB.open('cuaderno',1);r.onupgradeneeded=()=>r.result.createObjectStore('img',{keyPath:'id'});r.onsuccess=()=>ok(r.result);r.onerror=()=>ko(r.error)}));
+const tx=async(mode,fn)=>{const d=await db();return new Promise((ok,ko)=>{const t=d.transaction('img',mode),s=t.objectStore('img'),r=fn(s);t.oncomplete=()=>ok(r?.result);t.onerror=()=>ko(t.error)})};
+let imgUrls=[];
+async function renderImgs(){
+  let all=[];try{all=await tx('readonly',s=>s.getAll())}catch{}
+  imgUrls.forEach(u=>URL.revokeObjectURL(u));imgUrls=[];
+  const mine=all.filter(i=>i.video===cur.id).sort((a,b)=>a.t-b.t);
+  $('il').innerHTML=mine.map(i=>{const u=URL.createObjectURL(i.blob);imgUrls.push(u);
+    return `<li><img src="${u}" alt="${esc(i.nombre)}"><div class="r"><button class="ts" data-seek="${+i.t}">${fmt(i.t)}</button><span style="overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1">${esc(i.nombre)}</span><button class="x" data-delimg="${esc(i.id)}" aria-label="Quitar imagen" style="background:none;border:0;color:var(--mut);min-height:30px">✕</button></div></li>`}).join('')||'<li class="hint" style="background:none">Aún no hay imágenes para este video.</li>';
+}
+async function addFiles(files){
+  for(const f of files){if(!f.type.startsWith('image/'))continue;
+    await tx('readwrite',s=>s.put({id:Date.now().toString(36)+Math.random().toString(36).slice(2,6),video:cur.id,t:Math.floor(v.currentTime||0),nombre:f.name,tipo:f.type,blob:f,creada:new Date().toISOString(),transformacion:null}))}
+  renderImgs();
+}
+$('fi').addEventListener('change',e=>{addFiles([...e.target.files]);e.target.value=''});
+const dr=$('drop');
+dr.addEventListener('dragover',e=>{e.preventDefault();dr.classList.add('over')});
+dr.addEventListener('dragleave',()=>dr.classList.remove('over'));
+dr.addEventListener('drop',e=>{e.preventDefault();dr.classList.remove('over');addFiles([...e.dataTransfer.files])});
+$('il').addEventListener('click',async e=>{const b=e.target.closest('[data-delimg]');if(!b)return;await tx('readwrite',s=>s.delete(b.dataset.delimg));renderImgs()});
+
+/* ---------- Exportar ---------- */
+$('exp').addEventListener('click',async()=>{
+  let imgs=[];try{imgs=await tx('readonly',s=>s.getAll())}catch{}
+  const b64=bl=>new Promise(r=>{const fr=new FileReader();fr.onload=()=>r(fr.result);fr.readAsDataURL(bl)});
+  const out={...data,notas:notes,respuestas:ans,imagenes:await Promise.all(imgs.map(async i=>({id:i.id,video:i.video,t:i.t,nombre:i.nombre,tipo:i.tipo,creada:i.creada,transformacion:i.transformacion,data_url:await b64(i.blob)})))};
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(out,null,1)],{type:'application/json'}));a.download='estudio-export.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000);
+});
+
+/* ---------- Arranque ---------- */
+/* Primero busca tu material privado (mi-estudio.json, ignorado por git);
+   si no existe, abre el ejemplo público (estudio.json). */
+setLayout(layout);tab(store.get('tab','resumen'));
+const boot=d=>{data=d;render()};
+const load=u=>fetch(u,{cache:'no-store'}).then(r=>{if(!r.ok)throw r.status;return r.json()});
+load('mi-estudio.json').catch(()=>load('estudio.json')).then(boot).catch(()=>{$('s-resumen').innerHTML='<p class="hint">No se pudo cargar el material de estudio. Usa «Cargar JSON».</p>'});
+}
+</script>
+</body>
+</html>
