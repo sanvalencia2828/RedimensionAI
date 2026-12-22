@@ -4,7 +4,7 @@ App en Next.js para redimensionar imágenes a los formatos de cada red social y 
 
 ## Cuaderno de estudio con video
 
-En `/estudio/index.html` hay un cuaderno de estudio parecido a NotebookLM: el video a un lado y, al otro, resumen, puntos clave con minuto, glosario, preguntas, transcripción sincronizada en español e inglés, subtítulos descargables en `.vtt`, notas por minuto e imágenes unidas al minuto del video. El divisor se arrastra para redimensionar el video y el panel.
+En `/estudio/index.html` hay un cuaderno de estudio parecido a NotebookLM: el video a un lado y, al otro, resumen, puntos clave con minuto, glosario, preguntas, transcripción sincronizada en español e inglés, subtítulos descargables en `.vtt`, notas por minuto e imágenes unidas al minuto del video. Al agregar una imagen, el cuaderno lee su texto (OCR con tesseract.js, en español e inglés, dentro del navegador) y lo puedes copiar o pasar a tus notas; el texto sale en «Exportar JSON» dentro de `imagenes[].transformacion`. El divisor se arrastra para redimensionar el video y el panel.
 
 - **Ejemplo público:** `public/estudio/estudio.json` trae contenido de ejemplo para probarlo.
 - **Tu material:** pon tu `mi-estudio.json` y tus videos en `public/estudio/`. La página carga `mi-estudio.json` primero, y git ignora ese archivo y los videos, así que no se suben al repositorio. También puedes usar «Cargar JSON» y «Cargar video» en la página.
