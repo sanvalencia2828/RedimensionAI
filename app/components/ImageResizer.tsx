@@ -207,11 +207,10 @@ export function ImageResizer() {
     processImage(file, false)
   }, [processImage])
 
-  const handleMeme = useCallback((texts: { top: string; bottom: string }, template?: File) => {
+  const handleMeme = useCallback((texts: { top: string; bottom: string }, template: File) => {
     setEdits((prev) => ({ ...prev, ...texts }))
-    if (template) applyTemplate(template)
-    else log('Meme listo: ajusta el texto o expórtalo.', 'success')
-  }, [applyTemplate, log])
+    applyTemplate(template)
+  }, [applyTemplate])
 
   // Descargar imagen
   const handleDownload = useCallback(async () => {
@@ -336,7 +335,6 @@ export function ImageResizer() {
 
       <MemePanel
         ocrConcepts={ocrResult?.concepts ?? []}
-        hasImage={!!image}
         onMeme={handleMeme}
         onUseTemplate={applyTemplate}
         log={log}

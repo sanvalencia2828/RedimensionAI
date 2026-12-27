@@ -4,15 +4,24 @@ import { useEffect, useRef, useState } from 'react'
 import { conceptsFromStudy, memeTexts, mergeConcepts, type Concept } from '../lib/meme'
 import { addTemplate, deleteTemplate, listTemplates, type Template } from '../lib/templates'
 
+// Plantillas incluidas con la app, en public/memes
+const BUILTIN = [{ name: 'Perro blanco', url: '/memes/perro-blanco.png' }]
+
+async function fetchBuiltin({ name, url }: (typeof BUILTIN)[number]): Promise<File> {
+  const res = await fetch(url)
+  if (!res.ok) throw new Error(`${url}: ${res.status}`)
+  const blob = await res.blob()
+  return new File([blob], name, { type: blob.type })
+}
+
 interface Props {
   ocrConcepts: string[]
-  hasImage: boolean
-  onMeme: (texts: { top: string; bottom: string }, template?: File) => void
+  onMeme: (texts: { top: string; bottom: string }, template: File) => void
   onUseTemplate: (file: File) => void
   log: (msg: string, type?: 'default' | 'success' | 'error') => void
 }
 
-export function MemePanel({ ocrConcepts, hasImage, onMeme, onUseTemplate, log }: Props) {
+export function MemePanel({ ocrConcepts, onMeme, onUseTemplate, log }: Props) {
   const [templates, setTemplates] = useState<{ id: number; file: File; url: string }[]>([])
   const [study, setStudy] = useState<Concept[]>([])
   const turnRef = useRef(0)
@@ -61,13 +70,20 @@ export function MemePanel({ ocrConcepts, hasImage, onMeme, onUseTemplate, log }:
     }
   }
 
-  function generate(concept: Concept) {
-    if (!templates.length && !hasImage) {
-      log('Sube una plantilla de meme o una imagen primero.', 'error')
-      return
+  async function withBuiltin(template: (typeof BUILTIN)[number], use: (file: File) => void) {
+    try {
+      use(await fetchBuiltin(template))
+    } catch (error) {
+      console.error('Template error:', error)
+      log('No se pudo cargar la plantilla.', 'error')
     }
-    const template = templates[Math.floor(Math.random() * templates.length)]?.file
-    onMeme(memeTexts(concept, turnRef.current++), template)
+  }
+
+  function generate(concept: Concept) {
+    const texts = memeTexts(concept, turnRef.current++)
+    const pick = Math.floor(Math.random() * (BUILTIN.length + templates.length))
+    if (pick < BUILTIN.length) withBuiltin(BUILTIN[pick], (file) => onMeme(texts, file))
+    else onMeme(texts, templates[pick - BUILTIN.length].file)
   }
 
   return (
@@ -105,20 +121,25 @@ export function MemePanel({ ocrConcepts, hasImage, onMeme, onUseTemplate, log }:
         </label>
       </div>
 
-      {templates.length > 0 && (
-        <ul className="template-list">
-          {templates.map((t) => (
-            <li key={t.id}>
-              <button type="button" onClick={() => onUseTemplate(t.file)} title={`Usar ${t.file.name}`}>
-                <img src={t.url} alt={t.file.name} />
-              </button>
-              <button type="button" className="template-delete" aria-label={`Borrar ${t.file.name}`} onClick={() => handleDelete(t.id)}>
-                ✕
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
+      <ul className="template-list">
+        {BUILTIN.map((t) => (
+          <li key={t.url}>
+            <button type="button" onClick={() => withBuiltin(t, onUseTemplate)} title={`Usar ${t.name}`}>
+              <img src={t.url} alt={t.name} />
+            </button>
+          </li>
+        ))}
+        {templates.map((t) => (
+          <li key={t.id}>
+            <button type="button" onClick={() => onUseTemplate(t.file)} title={`Usar ${t.file.name}`}>
+              <img src={t.url} alt={t.file.name} />
+            </button>
+            <button type="button" className="template-delete" aria-label={`Borrar ${t.file.name}`} onClick={() => handleDelete(t.id)}>
+              ✕
+            </button>
+          </li>
+        ))}
+      </ul>
 
       {concepts.length > 0 ? (
         <div className="concepts-list">
