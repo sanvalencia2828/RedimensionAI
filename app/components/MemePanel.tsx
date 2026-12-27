@@ -5,7 +5,11 @@ import { conceptsFromStudy, memeTexts, mergeConcepts, type Concept } from '../li
 import { addTemplate, deleteTemplate, listTemplates, type Template } from '../lib/templates'
 
 // Plantillas incluidas con la app, en public/memes
-const BUILTIN = [{ name: 'Perro blanco', url: '/memes/perro-blanco.png' }]
+const BUILTIN = [
+  { name: 'Perro blanco', url: '/memes/perro-blanco.png' },
+  { name: 'Señor con gafas', url: '/memes/senor-gafas.png' },
+  { name: 'Robot con traje', url: '/memes/robot-traje.png' },
+]
 
 async function fetchBuiltin({ name, url }: (typeof BUILTIN)[number]): Promise<File> {
   const res = await fetch(url)

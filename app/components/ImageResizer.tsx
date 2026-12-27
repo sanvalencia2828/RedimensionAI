@@ -96,6 +96,7 @@ export function ImageResizer() {
     const { width, height } = CONFIG[platform]
     canvas.width = width
     canvas.height = height
+    ctx.imageSmoothingQuality = 'high' // plantillas pequeñas ampliadas
     ctx.fillStyle = '#000'
     ctx.fillRect(0, 0, width, height)
 
