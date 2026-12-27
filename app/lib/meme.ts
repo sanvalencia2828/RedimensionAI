@@ -45,11 +45,11 @@ export function wrapLines(text: string, maxWidth: number, measure: (s: string) =
   return lines
 }
 
-// Texto de meme arriba y abajo; devuelve el alto que ocupa el de abajo. band pinta una franja negra que tapa el texto original de la plantilla
+// Texto de meme arriba y abajo; devuelve el alto que ocupa cada uno. band pinta una franja negra que tapa el texto original de la plantilla
 export function drawMemeText(ctx: CanvasRenderingContext2D, w: number, h: number, top: string, bottom: string, band: boolean) {
   const maxWidth = w * 0.92
   const pad = h * 0.02
-  let bottomHeight = 0
+  const heights = { top: 0, bottom: 0 }
   ctx.save()
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -70,7 +70,7 @@ export function drawMemeText(ctx: CanvasRenderingContext2D, w: number, h: number
     const lineHeight = size * 1.15
     const blockHeight = lines.length * lineHeight + pad * 2
     const y0 = atTop ? 0 : h - blockHeight
-    if (!atTop) bottomHeight = blockHeight
+    heights[atTop ? 'top' : 'bottom'] = blockHeight
     if (band) {
       ctx.fillStyle = '#000'
       ctx.fillRect(0, y0, w, blockHeight)
@@ -85,5 +85,30 @@ export function drawMemeText(ctx: CanvasRenderingContext2D, w: number, h: number
     })
   }
   ctx.restore()
-  return bottomHeight
+  return heights
+}
+
+export const MARK_POSITIONS = {
+  'bottom-right': 'Abajo a la derecha',
+  'bottom-left': 'Abajo a la izquierda',
+  'top-right': 'Arriba a la derecha',
+  'top-left': 'Arriba a la izquierda',
+  center: 'Centro',
+} as const
+
+export type MarkPosition = keyof typeof MARK_POSITIONS
+
+// size: ancho de la marca en % del lado corto; ratio: alto / ancho. En las esquinas no pisa el texto del meme
+export function markRect(w: number, h: number, ratio: number, position: MarkPosition, size: number, text: { top: number; bottom: number }) {
+  const side = Math.min(w, h)
+  const mw = side * size / 100
+  const mh = mw * ratio
+  if (position === 'center') return { x: (w - mw) / 2, y: (h - mh) / 2, w: mw, h: mh }
+  const margin = side * 0.03
+  return {
+    x: position.endsWith('left') ? margin : w - mw - margin,
+    y: position.startsWith('top') ? text.top + margin : h - text.bottom - mh - margin,
+    w: mw,
+    h: mh,
+  }
 }

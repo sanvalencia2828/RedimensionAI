@@ -3,7 +3,7 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import Tesseract from 'tesseract.js'
 import { CONFIG, adjustPixels, cropRect, extractConcepts, outputScale, rateQuality, sharpness, type PlatformKey } from '../lib/image'
-import { drawMemeText } from '../lib/meme'
+import { MARK_POSITIONS, drawMemeText, markRect, type MarkPosition } from '../lib/meme'
 import { MemePanel } from './MemePanel'
 
 // Configuración del efecto Aura
@@ -17,12 +17,13 @@ const CENTER = { x: 0.5, y: 0.5 }
 // Marcas para firmar los memes, en public/marcas
 const MARKS = [
   { name: 'Ojos rojos', url: '/marcas/ojos-rojos.png' },
-  { name: 'Ola naranja', url: '/marcas/ola-naranja.png' },
+  { name: 'Ola', url: '/marcas/ola-naranja.png' },
 ]
 
 const DEFAULT_EDITS = {
   zoom: 1, brightness: 100, contrast: 100, saturation: 100,
-  fit: false, aura: true, top: '', bottom: '', band: false, mark: '',
+  fit: false, aura: true, top: '', bottom: '', band: false,
+  mark: '', markPosition: 'bottom-right' as MarkPosition, markSize: 18, markOpacity: 100,
 }
 
 const SLIDERS = [
@@ -30,6 +31,11 @@ const SLIDERS = [
   { key: 'brightness', label: 'Brillo', min: 0, max: 200, step: 1 },
   { key: 'contrast', label: 'Contraste', min: 0, max: 200, step: 1 },
   { key: 'saturation', label: 'Saturación', min: 0, max: 200, step: 1 },
+] as const
+
+const MARK_SLIDERS = [
+  { key: 'markSize', label: 'Tamaño de la marca', min: 5, max: 60, step: 1 },
+  { key: 'markOpacity', label: 'Opacidad de la marca', min: 10, max: 100, step: 1 },
 ] as const
 
 // Mide la nitidez a un tamaño parecido al de salida, para que las fotos grandes no tarden
@@ -146,14 +152,12 @@ export function ImageResizer() {
       adjustPixels(pixels.data, edits)
       ctx.putImageData(pixels, 0, 0)
     }
-    const bottomHeight = drawMemeText(ctx, width, height, edits.top, edits.bottom, edits.band)
+    const textHeights = drawMemeText(ctx, width, height, edits.top, edits.bottom, edits.band)
     if (markImage) {
-      // Esquina inferior derecha, por encima del texto de abajo
-      const side = Math.min(width, height)
-      const mw = side * 0.18
-      const mh = mw * markImage.naturalHeight / markImage.naturalWidth
-      const margin = side * 0.03
-      ctx.drawImage(markImage, width - mw - margin, height - bottomHeight - mh - margin, mw, mh)
+      const { x, y, w, h } = markRect(width, height, markImage.naturalHeight / markImage.naturalWidth, edits.markPosition, edits.markSize, textHeights)
+      ctx.globalAlpha = edits.markOpacity / 100
+      ctx.drawImage(markImage, x, y, w, h)
+      ctx.globalAlpha = 1
     }
     if (edits.aura) applyAura(ctx, width, height)
   }, [image, markImage, platform, focal, edits, applyAura])
@@ -332,6 +336,21 @@ export function ImageResizer() {
     }
   }, [platform])
 
+  const renderSlider = ({ key, label, min, max, step }: (typeof SLIDERS)[number] | (typeof MARK_SLIDERS)[number]) => (
+    <label key={key} className="edit-row">
+      {label}
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={edits[key]}
+        disabled={key === 'zoom' && edits.fit}
+        onChange={(e) => setEdits((prev) => ({ ...prev, [key]: Number(e.target.value) }))}
+      />
+    </label>
+  )
+
   return (
     <main className="resizer-grid">
       <div className="source-column">
@@ -436,20 +455,7 @@ export function ImageResizer() {
               <button type="button" className="btn-secondary" onClick={() => transformImage('flip')}>Voltear</button>
               <button type="button" className="btn-secondary" onClick={() => setEdits(DEFAULT_EDITS)}>Restablecer</button>
             </div>
-            {SLIDERS.map(({ key, label, min, max, step }) => (
-              <label key={key} className="edit-row">
-                {label}
-                <input
-                  type="range"
-                  min={min}
-                  max={max}
-                  step={step}
-                  value={edits[key]}
-                  disabled={key === 'zoom' && edits.fit}
-                  onChange={(e) => setEdits((prev) => ({ ...prev, [key]: Number(e.target.value) }))}
-                />
-              </label>
-            ))}
+            {SLIDERS.map(renderSlider)}
             <label className="edit-row">
               Texto de arriba
               <input type="text" value={edits.top} onChange={(e) => setEdits((prev) => ({ ...prev, top: e.target.value }))} />
@@ -461,10 +467,21 @@ export function ImageResizer() {
             <label className="edit-row">
               Marca
               <select className="select-aura" value={edits.mark} onChange={(e) => setEdits((prev) => ({ ...prev, mark: e.target.value }))}>
-                <option value="">Sin marca</option>
+                <option value="">Ninguna</option>
                 {MARKS.map(({ name, url }) => <option key={url} value={url}>{name}</option>)}
               </select>
             </label>
+            {edits.mark && (
+              <>
+                <label className="edit-row">
+                  Posición de la marca
+                  <select className="select-aura" value={edits.markPosition} onChange={(e) => setEdits((prev) => ({ ...prev, markPosition: e.target.value as MarkPosition }))}>
+                    {Object.entries(MARK_POSITIONS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                  </select>
+                </label>
+                {MARK_SLIDERS.map(renderSlider)}
+              </>
+            )}
             {([['band', 'Franja negra tras el texto'], ['fit', 'Imagen completa, sin recortar'], ['aura', 'Borde Aura']] as const).map(([key, label]) => (
               <label key={key} className="edit-check">
                 <input

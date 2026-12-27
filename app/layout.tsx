@@ -16,6 +16,7 @@ const jetbrains = JetBrains_Mono({
 export const metadata: Metadata = {
   title: 'Antigravity | Smart Resizer',
   description: 'Redimensionamiento inteligente de imágenes para redes sociales: TikTok, Instagram, LinkedIn y Twitter/X, con efecto Aura y análisis OCR técnico.',
+  icons: '/hexagono.png',
 }
 
 export default function RootLayout({

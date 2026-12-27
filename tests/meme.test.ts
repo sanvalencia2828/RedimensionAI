@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { conceptsFromStudy, memeTexts, mergeConcepts, wrapLines } from '../app/lib/meme.ts'
+import { conceptsFromStudy, markRect, memeTexts, mergeConcepts, wrapLines } from '../app/lib/meme.ts'
 
 test('conceptsFromStudy: finds glossary and concept entries at any depth', () => {
   const study = {
@@ -28,4 +28,14 @@ test('memeTexts: starts with the real definition when there is one', () => {
 test('wrapLines: breaks by width and keeps every word', () => {
   assert.deepEqual(wrapLines('uno dos tres', 7, (s) => s.length), ['uno dos', 'tres'])
   assert.deepEqual(wrapLines('  ', 7, (s) => s.length), [])
+})
+
+test('markRect: each corner stays inside the canvas and clear of the text', () => {
+  const text = { top: 100, bottom: 200 }
+  const at = (position: Parameters<typeof markRect>[3]) => markRect(1000, 2000, 0.5, position, 20, text)
+  assert.deepEqual(at('top-left'), { x: 30, y: 130, w: 200, h: 100 })
+  assert.deepEqual(at('top-right'), { x: 770, y: 130, w: 200, h: 100 })
+  assert.deepEqual(at('bottom-left'), { x: 30, y: 1670, w: 200, h: 100 })
+  assert.deepEqual(at('bottom-right'), { x: 770, y: 1670, w: 200, h: 100 })
+  assert.deepEqual(at('center'), { x: 400, y: 950, w: 200, h: 100 })
 })

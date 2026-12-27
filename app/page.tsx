@@ -1,5 +1,5 @@
 import Image from 'next/image'
-import logo from './icon.png'
+import logo from '@/public/hexagono.png'
 import { ConnectButton } from '@/app/components/ConnectButton'
 import { ImageResizer } from '@/app/components/ImageResizer'
 
