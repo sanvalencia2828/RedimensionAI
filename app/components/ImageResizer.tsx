@@ -46,6 +46,7 @@ export function ImageResizer() {
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   const currentImageRef = useRef<HTMLImageElement | null>(null)
+  const focalRef = useRef({ x: 0.5, y: 0.5 })
 
   const log = useCallback((msg: string, type: 'default' | 'scanning' | 'success' | 'error' = 'default') => {
     setStatus(msg)
@@ -143,7 +144,11 @@ export function ImageResizer() {
       const m = text.match(pat)
       if (m) m.forEach((t) => found.add(t.trim()))
     }
-    return Array.from(found).filter((t) => t.length > 1)
+    for (const word of text.toLowerCase().match(/[a-z]+/g) ?? []) {
+      if (word in TECHNICAL_KEYWORDS) found.add(word)
+    }
+    const weight = (t: string) => TECHNICAL_KEYWORDS[t.toLowerCase()] ?? 0
+    return Array.from(found).filter((t) => t.length > 1).sort((a, b) => weight(b) - weight(a))
   }, [])
 
   // OCR con Tesseract
@@ -163,7 +168,8 @@ export function ImageResizer() {
       const rawText = result.data.text?.trim() || ''
       const confidence = (result.data.confidence ?? 0) / 100
       const concepts = extractConcepts(rawText)
-      const words = result.data.words?.length || 0
+      // tesseract.js v7 dropped data.words, so count words from the text
+      const words = rawText.split(/\s+/).filter(Boolean).length
 
       if (rawText.length === 0) {
         setOcrResult({ status: 'empty', confidence: 0, concepts: [], words: 0 })
@@ -197,14 +203,18 @@ export function ImageResizer() {
 
     try {
       const url = URL.createObjectURL(file)
-      setSourcePreview(url)
+      setSourcePreview((prev) => {
+        if (prev) URL.revokeObjectURL(prev)
+        return url
+      })
 
       const img = await loadImage(file)
       currentImageRef.current = img
       setHasImage(true)
 
       log(`Aplicando recorte ${CONFIG[platform].label} y efecto Aura…`, 'scanning')
-      render(img, { x: 0.5, y: 0.5 }, platform)
+      focalRef.current = { x: 0.5, y: 0.5 }
+      render(img, focalRef.current, platform)
 
       log('Vista previa lista — ejecutando OCR técnico…', 'scanning')
       await runOcr(img)
@@ -220,7 +230,7 @@ export function ImageResizer() {
   const handlePlatformChange = useCallback((newPlatform: PlatformKey) => {
     setPlatform(newPlatform)
     if (currentImageRef.current) {
-      render(currentImageRef.current, { x: 0.5, y: 0.5 }, newPlatform)
+      render(currentImageRef.current, focalRef.current, newPlatform)
     }
   }, [render])
 
@@ -263,8 +273,28 @@ export function ImageResizer() {
 
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    e.target.value = '' // permite volver a elegir el mismo archivo
     if (file) processImage(file)
   }, [processImage])
+
+  // Punto focal: clic en la imagen original para centrar el recorte ahí
+  const handleFocalClick = useCallback((e: React.MouseEvent<HTMLImageElement>) => {
+    e.stopPropagation()
+    const img = currentImageRef.current
+    if (!img) return
+    // object-fit: contain deja márgenes; mapear el clic al área real de la imagen
+    const rect = e.currentTarget.getBoundingClientRect()
+    const scale = Math.min(rect.width / img.naturalWidth, rect.height / img.naturalHeight)
+    const dw = img.naturalWidth * scale
+    const dh = img.naturalHeight * scale
+    const clamp = (v: number) => Math.min(1, Math.max(0, v))
+    focalRef.current = {
+      x: clamp((e.clientX - rect.left - (rect.width - dw) / 2) / dw),
+      y: clamp((e.clientY - rect.top - (rect.height - dh) / 2) / dh),
+    }
+    render(img, focalRef.current, platform)
+    log('Punto focal actualizado.', 'success')
+  }, [platform, render, log])
 
   // Calcular aspect ratio del frame
   const getFrameStyle = useCallback(() => {
@@ -289,12 +319,31 @@ export function ImageResizer() {
         onClick={() => fileInputRef.current?.click()}
       >
         {sourcePreview ? (
-          <img src={sourcePreview} alt="Vista previa" className="source-preview" />
+          <>
+          <img
+            src={sourcePreview}
+            alt="Vista previa — clic para fijar el punto focal"
+            title="Clic para fijar el punto focal"
+            className="source-preview"
+            style={{ cursor: 'crosshair' }}
+            onClick={handleFocalClick}
+          />
+          <button
+            type="button"
+            className="btn-change-image"
+            onClick={(e) => {
+              e.stopPropagation()
+              fileInputRef.current?.click()
+            }}
+          >
+            Cambiar imagen
+          </button>
+          </>
         ) : (
           <div className="drop-content">
             <span className="icon">➕</span>
             <p>Arrastra tu captura técnica aquí</p>
-            <small>Soporta JPG · PNG · WebP (Max 10 MB)</small>
+            <small>Soporta JPG · PNG · WebP (Max 10 MB) · Clic en la imagen para elegir el foco</small>
           </div>
         )}
         <input
