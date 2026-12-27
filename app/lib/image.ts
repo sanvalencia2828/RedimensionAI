@@ -86,6 +86,17 @@ export function rateQuality(scale: number, sharp: number) {
   return { level, blurry } as const
 }
 
+// Destino que menos recorta y menos amplía. kept: parte de la imagen que se conserva al recortar, de 0 a 1
+export function recommendPlatform(sw: number, sh: number) {
+  const options = (Object.keys(CONFIG) as PlatformKey[]).map((key) => {
+    const crop = cropRect(sw, sh, { x: 0.5, y: 0.5 }, key)
+    const kept = (crop.sw * crop.sh) / (sw * sh)
+    const scale = CONFIG[key].width / crop.sw
+    return { key, kept, scale, score: kept / Math.max(1, scale) }
+  })
+  return options.reduce((best, option) => (option.score > best.score ? option : best))
+}
+
 // Keywords técnicas para OCR
 const TECHNICAL_KEYWORDS: Record<string, number> = {
   contract: 10, soroban: 10, blockchain: 9, ledger: 8, token: 7, wallet: 7,

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { adjustPixels, cropRect, extractConcepts, outputScale, rateQuality, sharpness, CONFIG } from '../app/lib/image.ts'
+import { adjustPixels, cropRect, extractConcepts, outputScale, rateQuality, recommendPlatform, sharpness, CONFIG } from '../app/lib/image.ts'
 
 test('cropRect: wide image to 9:16 keeps full height, centered', () => {
   const r = cropRect(1920, 1080, { x: 0.5, y: 0.5 }, 'TIKTOK')
@@ -88,4 +88,15 @@ test('rateQuality: small or blurry images are flagged', () => {
   assert.deepEqual(rateQuality(7.5, 8000), { level: 'baja', blurry: false })
   assert.deepEqual(rateQuality(1, 5), { level: 'media', blurry: true })
   assert.deepEqual(rateQuality(1.5, 5), { level: 'baja', blurry: true })
+})
+
+test('recommendPlatform: by shape, and by resolution when two shapes are close', () => {
+  assert.equal(recommendPlatform(1080, 1920).key, 'TIKTOK')
+  assert.equal(recommendPlatform(1080, 1350).key, 'INSTAGRAM_POST')
+  assert.equal(recommendPlatform(144, 144).key, 'INSTAGRAM_POST')
+  assert.equal(recommendPlatform(3840, 1600).key, 'LINKEDIN_BANNER')
+  assert.equal(recommendPlatform(1920, 1080).key, 'X_POST')
+  assert.equal(recommendPlatform(1200, 675).key, 'LINKEDIN_BANNER') // en X habría que ampliarla
+  const exact = recommendPlatform(1600, 900)
+  assert.ok(Math.abs(exact.kept - 1) < 1e-9 && Math.abs(exact.scale - 1) < 1e-9)
 })

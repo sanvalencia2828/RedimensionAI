@@ -1030,6 +1030,10 @@ button.concept-tag {
   color: var(--text-primary);
 }
 
+.quality.advice {
+  border-left-color: var(--cyan);
+}
+
 .quality.media {
   border-left-color: #D29922;
 }

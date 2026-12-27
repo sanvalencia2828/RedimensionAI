@@ -2,7 +2,7 @@
 
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import Tesseract from 'tesseract.js'
-import { CONFIG, adjustPixels, cropRect, extractConcepts, outputScale, rateQuality, sharpness, type PlatformKey } from '../lib/image'
+import { CONFIG, adjustPixels, cropRect, extractConcepts, outputScale, rateQuality, recommendPlatform, sharpness, type PlatformKey } from '../lib/image'
 import { MARK_POSITIONS, drawMemeText, markRect, type Concept, type MarkPosition } from '../lib/meme'
 import type { MemeTexts } from '../lib/suggest'
 import { MemePanel } from './MemePanel'
@@ -39,17 +39,20 @@ const MARK_SLIDERS = [
   { key: 'markOpacity', label: 'Opacidad de la marca', min: 10, max: 100, step: 1 },
 ] as const
 
-// Mide la nitidez a un tamaño parecido al de salida, para que las fotos grandes no tarden
-function measureSharpness(img: HTMLImageElement): number {
+// Mide la nitidez y busca transparencia a un tamaño parecido al de salida, para que las fotos grandes no tarden
+function analyzeImage(img: HTMLImageElement) {
   const scale = Math.min(1, 1080 / Math.max(img.naturalWidth, img.naturalHeight))
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
   canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
   const ctx = canvas.getContext('2d')
-  if (!ctx) return 0
+  if (!ctx) return { sharp: 0, transparent: false }
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-  return sharpness(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)
+  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  let transparent = false
+  for (let i = 3; i < data.length && !transparent; i += 4) transparent = data[i] < 250
+  return { sharp: sharpness(data, canvas.width, canvas.height), transparent }
 }
 
 interface OcrResult {
@@ -373,9 +376,10 @@ export function ImageResizer() {
   }, [image, log])
 
   // Calidad de la imagen en el formato elegido
-  const sharp = useMemo(() => image ? measureSharpness(image) : 0, [image])
+  const { sharp, transparent } = useMemo(() => image ? analyzeImage(image) : { sharp: 0, transparent: false }, [image])
   const scale = image ? outputScale(image.naturalWidth, image.naturalHeight, focal, platform, edits.zoom, edits.fit) : 1
   const quality = rateQuality(scale, sharp)
+  const best = image && recommendPlatform(image.naturalWidth, image.naturalHeight)
 
   // Calcular aspect ratio del frame
   const getFrameStyle = useCallback(() => {
@@ -483,6 +487,25 @@ export function ImageResizer() {
               ))}
             </select>
           </div>
+
+          {/* Destino recomendado */}
+          {best && source && (
+            <div className="quality advice">
+              <strong>Destino recomendado: {CONFIG[best.key].label}</strong>
+              <span>
+                {best.kept > 0.99 ? 'Tu imagen encaja sin recortes' : `Es el que mejor encaja: conserva el ${Math.round(best.kept * 100)} % de la imagen al recortar`}
+                {best.scale > 1.25 ? `, aunque hay que ampliarla ${best.scale.toFixed(1)} veces.` : ' y tiene resolución suficiente.'}
+              </span>
+              {source.type === 'image/png' && (
+                <span>
+                  {transparent ? 'Tu PNG tiene transparencia: ese fondo saldrá negro, porque se exporta en JPG.' : 'Tu PNG se exportará en JPG.'}
+                </span>
+              )}
+              {best.key === platform
+                ? <span>Ya lo tienes elegido.</span>
+                : <button type="button" className="btn-secondary" onClick={() => setPlatform(best.key)}>Usar este destino</button>}
+            </div>
+          )}
 
           {/* Calidad */}
           {image && source && (
