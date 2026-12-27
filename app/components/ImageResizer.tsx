@@ -1,8 +1,8 @@
 'use client'
 
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import Tesseract from 'tesseract.js'
-import { CONFIG, adjustPixels, cropRect, extractConcepts, type PlatformKey } from '../lib/image'
+import { CONFIG, adjustPixels, cropRect, extractConcepts, outputScale, rateQuality, sharpness, type PlatformKey } from '../lib/image'
 import { drawMemeText } from '../lib/meme'
 import { MemePanel } from './MemePanel'
 
@@ -26,6 +26,19 @@ const SLIDERS = [
   { key: 'saturation', label: 'Saturación', min: 0, max: 200, step: 1 },
 ] as const
 
+// Mide la nitidez a un tamaño parecido al de salida, para que las fotos grandes no tarden
+function measureSharpness(img: HTMLImageElement): number {
+  const scale = Math.min(1, 1080 / Math.max(img.naturalWidth, img.naturalHeight))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return 0
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  return sharpness(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)
+}
+
 interface OcrResult {
   status: 'ok' | 'empty' | 'error'
   confidence: number
@@ -38,6 +51,7 @@ export function ImageResizer() {
   const [status, setStatus] = useState('Esperando archivo…')
   const [statusType, setStatusType] = useState<'default' | 'scanning' | 'success' | 'error'>('default')
   const [image, setImage] = useState<HTMLImageElement | null>(null)
+  const [source, setSource] = useState<File | null>(null)
   const [focal, setFocal] = useState(CENTER)
   const [edits, setEdits] = useState(DEFAULT_EDITS)
   const [ocrResult, setOcrResult] = useState<OcrResult | null>(null)
@@ -172,6 +186,7 @@ export function ImageResizer() {
 
     try {
       if (!await showImage(file, job)) return
+      setSource(file)
       if (!ocr) {
         log('Imagen lista.', 'success')
         return
@@ -274,6 +289,11 @@ export function ImageResizer() {
     log('Punto focal actualizado.', 'success')
   }, [image, log])
 
+  // Calidad de la imagen en el formato elegido
+  const sharp = useMemo(() => image ? measureSharpness(image) : 0, [image])
+  const scale = image ? outputScale(image.naturalWidth, image.naturalHeight, focal, platform, edits.zoom, edits.fit) : 1
+  const quality = rateQuality(scale, sharp)
+
   // Calcular aspect ratio del frame
   const getFrameStyle = useCallback(() => {
     const { ratio } = CONFIG[platform]
@@ -365,6 +385,22 @@ export function ImageResizer() {
               ))}
             </select>
           </div>
+
+          {/* Calidad */}
+          {image && source && (
+            <div className={`quality ${quality.level}`}>
+              <strong>Calidad {quality.level} para {CONFIG[platform].label}</strong>
+              <span>
+                {source.type.replace('image/', '').toUpperCase()} · {image.naturalWidth}×{image.naturalHeight} px · {Math.max(1, Math.round(source.size / 1024))} KB
+              </span>
+              <span>
+                {scale > 1.25
+                  ? `Se amplía ${scale.toFixed(1)} veces: ${scale > 2 ? 'se verá borrosa, busca una versión más grande.' : 'puede perder algo de detalle.'}`
+                  : 'Tiene resolución suficiente.'}
+                {quality.blurry && ' La imagen original parece borrosa.'}
+              </span>
+            </div>
+          )}
 
           {/* Edición */}
           <fieldset className="edit-panel" disabled={!image}>

@@ -980,3 +980,27 @@ button.concept-tag {
   border-radius: 50%;
   cursor: pointer;
 }
+
+.quality {
+  display: flex;
+  flex-direction: column;
+  gap: 0.25rem;
+  padding: 0.75rem 1rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+  background: var(--bg-card);
+  border-left: 3px solid #3FB950;
+  border-radius: var(--radius-sm);
+}
+
+.quality strong {
+  color: var(--text-primary);
+}
+
+.quality.media {
+  border-left-color: #D29922;
+}
+
+.quality.baja {
+  border-left-color: #F85149;
+}

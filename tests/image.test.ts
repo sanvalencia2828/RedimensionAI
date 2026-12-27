@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { adjustPixels, cropRect, extractConcepts, CONFIG } from '../app/lib/image.ts'
+import { adjustPixels, cropRect, extractConcepts, outputScale, rateQuality, sharpness, CONFIG } from '../app/lib/image.ts'
 
 test('cropRect: wide image to 9:16 keeps full height, centered', () => {
   const r = cropRect(1920, 1080, { x: 0.5, y: 0.5 }, 'TIKTOK')
@@ -65,4 +65,27 @@ test('adjustPixels: neutral keeps pixels, saturation 0 gives gray, alpha untouch
   adjustPixels(gray, { brightness: 100, contrast: 100, saturation: 0 })
   assert.ok(gray[0] === gray[1] && gray[1] === gray[2])
   assert.equal(gray[3], 77)
+})
+
+test('outputScale: crop, zoom and fit', () => {
+  const center = { x: 0.5, y: 0.5 }
+  assert.equal(outputScale(1080, 1080, center, 'INSTAGRAM_POST', 1, false), 1)
+  assert.equal(outputScale(1080, 1080, center, 'INSTAGRAM_POST', 2, false), 2)
+  assert.equal(outputScale(144, 144, center, 'TIKTOK', 1, true), 7.5)
+})
+
+test('sharpness: flat image is 0, checkerboard is high, tiny image does not break', () => {
+  const pixels = (value: (x: number, y: number) => number) =>
+    Uint8ClampedArray.from({ length: 8 * 8 * 4 }, (_, i) => value((i >> 2) % 8, i >> 5))
+  assert.ok(Math.abs(sharpness(pixels(() => 120), 8, 8)) < 0.01)
+  assert.ok(sharpness(pixels((x, y) => ((x + y) % 2) * 255), 8, 8) > 1000)
+  assert.equal(sharpness(new Uint8ClampedArray(4), 1, 1), 0)
+})
+
+test('rateQuality: small or blurry images are flagged', () => {
+  assert.deepEqual(rateQuality(1.125, 100), { level: 'alta', blurry: false })
+  assert.deepEqual(rateQuality(2, 100), { level: 'media', blurry: false })
+  assert.deepEqual(rateQuality(7.5, 8000), { level: 'baja', blurry: false })
+  assert.deepEqual(rateQuality(1, 5), { level: 'media', blurry: true })
+  assert.deepEqual(rateQuality(1.5, 5), { level: 'baja', blurry: true })
 })

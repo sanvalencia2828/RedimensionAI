@@ -6,8 +6,9 @@ Redimensiona capturas técnicas para redes sociales (TikTok/Reels 9:16, Post 1:1
 
 1. Arrastra o selecciona una imagen (JPG/PNG/WebP, máx. 10 MB).
 2. Elige el destino. Haz clic en la imagen original para mover el punto focal del recorte.
-3. Edita si quieres: girar, voltear, zoom, brillo, contraste, saturación, texto y borde Aura.
-4. Pulsa **Exportar** para descargar el JPG.
+3. Mira el aviso de **calidad**: formato, resolución y nitidez de la imagen para el destino elegido.
+4. Edita si quieres: girar, voltear, zoom, brillo, contraste, saturación, texto y borde Aura.
+5. Pulsa **Exportar** para descargar el JPG.
 
 ### Memes del palacio de la memoria
 

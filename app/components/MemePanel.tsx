@@ -9,6 +9,8 @@ const BUILTIN = [
   { name: 'Perro blanco', url: '/memes/perro-blanco.png' },
   { name: 'Señor con gafas', url: '/memes/senor-gafas.png' },
   { name: 'Robot con traje', url: '/memes/robot-traje.png' },
+  { name: 'Científico con cerebro', url: '/memes/cientifico-cerebro.png' },
+  { name: 'Abeja 3D', url: '/memes/abeja-3d.png' },
 ]
 
 async function fetchBuiltin({ name, url }: (typeof BUILTIN)[number]): Promise<File> {

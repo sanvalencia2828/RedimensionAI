@@ -50,6 +50,42 @@ export function adjustPixels(data: Uint8ClampedArray, { brightness, contrast, sa
   }
 }
 
+// Nitidez: varianza del laplaciano sobre los grises; cuanto más baja, más borrosa
+export function sharpness(data: Uint8ClampedArray, w: number, h: number): number {
+  if (w < 3 || h < 3) return 0
+  const gray = new Float32Array(w * h)
+  for (let i = 0; i < gray.length; i++) {
+    gray[i] = 0.2126 * data[i * 4] + 0.7152 * data[i * 4 + 1] + 0.0722 * data[i * 4 + 2]
+  }
+  let sum = 0
+  let sumSq = 0
+  for (let y = 1; y < h - 1; y++) {
+    for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x
+      const lap = gray[i - 1] + gray[i + 1] + gray[i - w] + gray[i + w] - 4 * gray[i]
+      sum += lap
+      sumSq += lap * lap
+    }
+  }
+  const n = (w - 2) * (h - 2)
+  return sumSq / n - (sum / n) ** 2
+}
+
+// Cuántos píxeles de salida cubre cada píxel de la imagen; más de 1 es ampliar
+export function outputScale(sw: number, sh: number, focal: { x: number; y: number }, platformKey: PlatformKey, zoom: number, fit: boolean) {
+  const { width, height } = CONFIG[platformKey]
+  return fit ? Math.min(width / sw, height / sh) : width / cropRect(sw, sh, focal, platformKey, zoom).sw
+}
+
+// shortcut: umbral calibrado con unas pocas plantillas, una foto nítida de fondo liso puede salir "borrosa"; ajustar si pasa
+const BLURRY_BELOW = 10
+
+export function rateQuality(scale: number, sharp: number) {
+  const blurry = sharp < BLURRY_BELOW
+  const level = scale > 2 || (blurry && scale > 1.25) ? 'baja' : scale > 1.25 || blurry ? 'media' : 'alta'
+  return { level, blurry } as const
+}
+
 // Keywords técnicas para OCR
 const TECHNICAL_KEYWORDS: Record<string, number> = {
   contract: 10, soroban: 10, blockchain: 9, ledger: 8, token: 7, wallet: 7,
