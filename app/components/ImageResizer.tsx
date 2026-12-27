@@ -3,7 +3,8 @@
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import Tesseract from 'tesseract.js'
 import { CONFIG, adjustPixels, cropRect, extractConcepts, outputScale, rateQuality, sharpness, type PlatformKey } from '../lib/image'
-import { MARK_POSITIONS, drawMemeText, markRect, type MarkPosition } from '../lib/meme'
+import { MARK_POSITIONS, drawMemeText, markRect, type Concept, type MarkPosition } from '../lib/meme'
+import type { MemeTexts } from '../lib/suggest'
 import { MemePanel } from './MemePanel'
 
 // Configuración del efecto Aura
@@ -69,11 +70,18 @@ export function ImageResizer() {
   const [markImage, setMarkImage] = useState<HTMLImageElement | null>(null)
   const [ocrResult, setOcrResult] = useState<OcrResult | null>(null)
   const [isDragging, setIsDragging] = useState(false)
+  // De qué trata el meme, para las sugerencias
+  const [topic, setTopic] = useState<{ concept?: Concept; template?: string }>({})
+  const [ideas, setIdeas] = useState<MemeTexts[]>([])
+  const [suggesting, setSuggesting] = useState(false)
+  const [suggestError, setSuggestError] = useState('')
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   // Sube con cada imagen nueva: una carga u OCR anterior que termine tarde se ignora
   const jobRef = useRef(0)
+  // Sube cuando cambian los textos: las sugerencias pedidas antes ya no valen
+  const suggestRef = useRef(0)
 
   const log = useCallback((msg: string, type: 'default' | 'scanning' | 'success' | 'error' = 'default') => {
     setStatus(msg)
@@ -199,6 +207,13 @@ export function ImageResizer() {
     }
   }, [log])
 
+  const clearIdeas = useCallback(() => {
+    suggestRef.current++
+    setIdeas([])
+    setSuggesting(false)
+    setSuggestError('')
+  }, [])
+
   // Procesar imagen; las plantillas de meme no pasan por OCR
   const processImage = useCallback(async (file: File, ocr = true) => {
     if (!file.type.startsWith('image/')) {
@@ -222,12 +237,14 @@ export function ImageResizer() {
         return
       }
       setOcrResult(null)
+      setTopic({})
+      clearIdeas()
       await runOcr(file, job)
     } catch (error) {
       console.error('Process error:', error)
       if (job === jobRef.current) log('Error procesando la imagen', 'error')
     }
-  }, [showImage, runOcr, log])
+  }, [showImage, runOcr, clearIdeas, log])
 
   // Girar o voltear: genera una imagen nueva para que la vista previa y el foco coincidan
   const transformImage = useCallback(async (kind: 'rotate' | 'flip') => {
@@ -250,13 +267,49 @@ export function ImageResizer() {
   // Las plantillas entran completas para no cortar el meme
   const applyTemplate = useCallback((file: File) => {
     setEdits((prev) => ({ ...prev, fit: true }))
+    setTopic((prev) => ({ ...prev, template: file.name }))
+    clearIdeas()
     processImage(file, false)
-  }, [processImage])
+  }, [processImage, clearIdeas])
 
-  const handleMeme = useCallback((texts: { top: string; bottom: string }, template: File) => {
+  const handleMeme = useCallback((texts: { top: string; bottom: string }, template: File, concept: Concept) => {
     setEdits((prev) => ({ ...prev, ...texts }))
+    setTopic({ concept })
     applyTemplate(template)
   }, [applyTemplate])
+
+  const editText = (texts: Partial<MemeTexts>) => {
+    clearIdeas()
+    setEdits((prev) => ({ ...prev, ...texts }))
+  }
+
+  const suggest = async () => {
+    clearIdeas()
+    const job = suggestRef.current
+    setSuggesting(true)
+    try {
+      const res = await fetch('/api/sugerencias', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          top: edits.top,
+          bottom: edits.bottom,
+          concept: topic.concept?.term ?? ocrResult?.concepts.slice(0, 5).join(', '),
+          definition: topic.concept?.definition,
+          template: topic.template,
+        }),
+      })
+      const data = await res.json()
+      if (job !== suggestRef.current) return
+      if (res.ok) setIdeas(data.ideas)
+      else setSuggestError(data.error)
+    } catch (error) {
+      console.error('Suggest error:', error)
+      if (job === suggestRef.current) setSuggestError('No se pudieron pedir sugerencias. Revisa tu conexión.')
+    } finally {
+      if (job === suggestRef.current) setSuggesting(false)
+    }
+  }
 
   // Descargar imagen
   const handleDownload = useCallback(async () => {
@@ -453,17 +506,29 @@ export function ImageResizer() {
             <div className="meme-actions">
               <button type="button" className="btn-secondary" onClick={() => transformImage('rotate')}>Girar 90°</button>
               <button type="button" className="btn-secondary" onClick={() => transformImage('flip')}>Voltear</button>
-              <button type="button" className="btn-secondary" onClick={() => setEdits(DEFAULT_EDITS)}>Restablecer</button>
+              <button type="button" className="btn-secondary" onClick={() => { clearIdeas(); setEdits(DEFAULT_EDITS) }}>Restablecer</button>
             </div>
             {SLIDERS.map(renderSlider)}
             <label className="edit-row">
               Texto de arriba
-              <input type="text" value={edits.top} onChange={(e) => setEdits((prev) => ({ ...prev, top: e.target.value }))} />
+              <input type="text" value={edits.top} onChange={(e) => editText({ top: e.target.value })} />
             </label>
             <label className="edit-row">
               Texto de abajo
-              <input type="text" value={edits.bottom} onChange={(e) => setEdits((prev) => ({ ...prev, bottom: e.target.value }))} />
+              <input type="text" value={edits.bottom} onChange={(e) => editText({ bottom: e.target.value })} />
             </label>
+            <button type="button" className="btn-secondary" disabled={suggesting} onClick={suggest}>
+              {suggesting ? 'Pensando ideas…' : 'Sugerir textos con IA'}
+            </button>
+            <div className="idea-list" aria-live="polite">
+              {suggestError && <p className="idea-error">{suggestError}</p>}
+              {ideas.map((idea) => (
+                <button type="button" key={idea.top + idea.bottom} className="concept-tag" onClick={() => setEdits((prev) => ({ ...prev, ...idea }))}>
+                  <span>{idea.top}</span>
+                  <span>{idea.bottom}</span>
+                </button>
+              ))}
+            </div>
             <label className="edit-row">
               Marca
               <select className="select-aura" value={edits.mark} onChange={(e) => setEdits((prev) => ({ ...prev, mark: e.target.value }))}>

@@ -22,7 +22,7 @@ async function fetchBuiltin({ name, url }: (typeof BUILTIN)[number]): Promise<Fi
 
 interface Props {
   ocrConcepts: string[]
-  onMeme: (texts: { top: string; bottom: string }, template: File) => void
+  onMeme: (texts: { top: string; bottom: string }, template: File, concept: Concept) => void
   onUseTemplate: (file: File) => void
   log: (msg: string, type?: 'default' | 'success' | 'error') => void
 }
@@ -88,8 +88,8 @@ export function MemePanel({ ocrConcepts, onMeme, onUseTemplate, log }: Props) {
   function generate(concept: Concept) {
     const texts = memeTexts(concept, turnRef.current++)
     const pick = Math.floor(Math.random() * (BUILTIN.length + templates.length))
-    if (pick < BUILTIN.length) withBuiltin(BUILTIN[pick], (file) => onMeme(texts, file))
-    else onMeme(texts, templates[pick - BUILTIN.length].file)
+    if (pick < BUILTIN.length) withBuiltin(BUILTIN[pick], (file) => onMeme(texts, file, concept))
+    else onMeme(texts, templates[pick - BUILTIN.length].file, concept)
   }
 
   return (
