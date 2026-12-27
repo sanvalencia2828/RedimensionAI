@@ -949,6 +949,30 @@ button.concept-tag {
   cursor: pointer;
 }
 
+.btn-secondary:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.idea-list {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+}
+
+.idea-list .concept-tag {
+  display: flex;
+  flex-direction: column;
+  gap: 0.15rem;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+
+.idea-error {
+  font-size: 0.8rem;
+  color: var(--text-primary);
+}
+
 .template-list {
   display: flex;
   flex-wrap: wrap;
@@ -1004,6 +1028,30 @@ button.concept-tag {
 
 .quality strong {
   color: var(--text-primary);
+}
+
+.quality.advice {
+  border-left-color: var(--cyan);
+}
+
+.advice ol {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0;
+  margin: 0.25rem 0;
+  list-style: none;
+}
+
+.advice li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.advice li strong {
+  display: block;
 }
 
 .quality.media {

@@ -2,8 +2,9 @@
 
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import Tesseract from 'tesseract.js'
-import { CONFIG, adjustPixels, cropRect, extractConcepts, outputScale, rateQuality, sharpness, type PlatformKey } from '../lib/image'
-import { MARK_POSITIONS, drawMemeText, markRect, type MarkPosition } from '../lib/meme'
+import { CONFIG, adjustPixels, cropRect, extractConcepts, outputScale, rateQuality, rankPlatforms, sharpness, type PlatformKey } from '../lib/image'
+import { MARK_POSITIONS, drawMemeText, markRect, type Concept, type MarkPosition } from '../lib/meme'
+import type { MemeTexts } from '../lib/suggest'
 import { MemePanel } from './MemePanel'
 
 // Configuración del efecto Aura
@@ -38,17 +39,20 @@ const MARK_SLIDERS = [
   { key: 'markOpacity', label: 'Opacidad de la marca', min: 10, max: 100, step: 1 },
 ] as const
 
-// Mide la nitidez a un tamaño parecido al de salida, para que las fotos grandes no tarden
-function measureSharpness(img: HTMLImageElement): number {
+// Mide la nitidez y busca transparencia a un tamaño parecido al de salida, para que las fotos grandes no tarden
+function analyzeImage(img: HTMLImageElement) {
   const scale = Math.min(1, 1080 / Math.max(img.naturalWidth, img.naturalHeight))
   const canvas = document.createElement('canvas')
   canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
   canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
   const ctx = canvas.getContext('2d')
-  if (!ctx) return 0
+  if (!ctx) return { sharp: 0, transparent: false }
   ctx.imageSmoothingQuality = 'high'
   ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
-  return sharpness(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)
+  const { data } = ctx.getImageData(0, 0, canvas.width, canvas.height)
+  let transparent = false
+  for (let i = 3; i < data.length && !transparent; i += 4) transparent = data[i] < 250
+  return { sharp: sharpness(data, canvas.width, canvas.height), transparent }
 }
 
 interface OcrResult {
@@ -69,11 +73,18 @@ export function ImageResizer() {
   const [markImage, setMarkImage] = useState<HTMLImageElement | null>(null)
   const [ocrResult, setOcrResult] = useState<OcrResult | null>(null)
   const [isDragging, setIsDragging] = useState(false)
+  // De qué trata el meme, para las sugerencias
+  const [topic, setTopic] = useState<{ concept?: Concept; template?: string }>({})
+  const [ideas, setIdeas] = useState<MemeTexts[]>([])
+  const [suggesting, setSuggesting] = useState(false)
+  const [suggestError, setSuggestError] = useState('')
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
   // Sube con cada imagen nueva: una carga u OCR anterior que termine tarde se ignora
   const jobRef = useRef(0)
+  // Sube cuando cambian los textos: las sugerencias pedidas antes ya no valen
+  const suggestRef = useRef(0)
 
   const log = useCallback((msg: string, type: 'default' | 'scanning' | 'success' | 'error' = 'default') => {
     setStatus(msg)
@@ -199,6 +210,13 @@ export function ImageResizer() {
     }
   }, [log])
 
+  const clearIdeas = useCallback(() => {
+    suggestRef.current++
+    setIdeas([])
+    setSuggesting(false)
+    setSuggestError('')
+  }, [])
+
   // Procesar imagen; las plantillas de meme no pasan por OCR
   const processImage = useCallback(async (file: File, ocr = true) => {
     if (!file.type.startsWith('image/')) {
@@ -222,12 +240,14 @@ export function ImageResizer() {
         return
       }
       setOcrResult(null)
+      setTopic({})
+      clearIdeas()
       await runOcr(file, job)
     } catch (error) {
       console.error('Process error:', error)
       if (job === jobRef.current) log('Error procesando la imagen', 'error')
     }
-  }, [showImage, runOcr, log])
+  }, [showImage, runOcr, clearIdeas, log])
 
   // Girar o voltear: genera una imagen nueva para que la vista previa y el foco coincidan
   const transformImage = useCallback(async (kind: 'rotate' | 'flip') => {
@@ -250,13 +270,49 @@ export function ImageResizer() {
   // Las plantillas entran completas para no cortar el meme
   const applyTemplate = useCallback((file: File) => {
     setEdits((prev) => ({ ...prev, fit: true }))
+    setTopic((prev) => ({ ...prev, template: file.name }))
+    clearIdeas()
     processImage(file, false)
-  }, [processImage])
+  }, [processImage, clearIdeas])
 
-  const handleMeme = useCallback((texts: { top: string; bottom: string }, template: File) => {
+  const handleMeme = useCallback((texts: { top: string; bottom: string }, template: File, concept: Concept) => {
     setEdits((prev) => ({ ...prev, ...texts }))
+    setTopic({ concept })
     applyTemplate(template)
   }, [applyTemplate])
+
+  const editText = (texts: Partial<MemeTexts>) => {
+    clearIdeas()
+    setEdits((prev) => ({ ...prev, ...texts }))
+  }
+
+  const suggest = async () => {
+    clearIdeas()
+    const job = suggestRef.current
+    setSuggesting(true)
+    try {
+      const res = await fetch('/api/sugerencias', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          top: edits.top,
+          bottom: edits.bottom,
+          concept: topic.concept?.term ?? ocrResult?.concepts.slice(0, 5).join(', '),
+          definition: topic.concept?.definition,
+          template: topic.template,
+        }),
+      })
+      const data = await res.json()
+      if (job !== suggestRef.current) return
+      if (res.ok) setIdeas(data.ideas)
+      else setSuggestError(data.error)
+    } catch (error) {
+      console.error('Suggest error:', error)
+      if (job === suggestRef.current) setSuggestError('No se pudieron pedir sugerencias. Revisa tu conexión.')
+    } finally {
+      if (job === suggestRef.current) setSuggesting(false)
+    }
+  }
 
   // Descargar imagen
   const handleDownload = useCallback(async () => {
@@ -320,9 +376,10 @@ export function ImageResizer() {
   }, [image, log])
 
   // Calidad de la imagen en el formato elegido
-  const sharp = useMemo(() => image ? measureSharpness(image) : 0, [image])
+  const { sharp, transparent } = useMemo(() => image ? analyzeImage(image) : { sharp: 0, transparent: false }, [image])
   const scale = image ? outputScale(image.naturalWidth, image.naturalHeight, focal, platform, edits.zoom, edits.fit) : 1
   const quality = rateQuality(scale, sharp)
+  const shape = image ? image.naturalWidth / image.naturalHeight : 1
 
   // Calcular aspect ratio del frame
   const getFrameStyle = useCallback(() => {
@@ -431,6 +488,47 @@ export function ImageResizer() {
             </select>
           </div>
 
+          {/* Destinos recomendados */}
+          {image && source && (
+            <div className="quality advice">
+              <strong>
+                Tu imagen es {shape > 1.05 ? 'horizontal' : shape < 0.95 ? 'vertical' : 'cuadrada'}. Destinos, del más al menos adecuado:
+              </strong>
+              <ol>
+                {rankPlatforms(image.naturalWidth, image.naturalHeight).map(({ key, kept, fit, scale }) => {
+                  const lost = Math.round((1 - kept) * 100)
+                  const chosen = key === platform && (fit === edits.fit || lost === 0)
+                  return (
+                    <li key={key}>
+                      <span>
+                        <strong>{CONFIG[key].label}</strong>
+                        {lost === 0 ? 'Encaja sin recortes' : fit ? `Mejor completa, con franjas negras en el ${lost} %` : `Recorta solo un ${lost} %`}
+                        {scale > 2 ? `. Se verá borrosa: se amplía ${scale.toFixed(1)} veces.` : scale > 1.25 ? '. Puede perder algo de detalle.' : '.'}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={chosen}
+                        aria-label={`${chosen ? 'Elegido' : 'Usar'}: ${CONFIG[key].label}`}
+                        onClick={() => {
+                          setPlatform(key)
+                          setEdits((prev) => ({ ...prev, fit }))
+                        }}
+                      >
+                        {chosen ? 'Elegido' : 'Usar'}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ol>
+              {source.type === 'image/png' && (
+                <span>
+                  {transparent ? 'Tu PNG tiene transparencia: ese fondo saldrá negro, porque se exporta en JPG.' : 'Tu PNG se exportará en JPG.'}
+                </span>
+              )}
+            </div>
+          )}
+
           {/* Calidad */}
           {image && source && (
             <div className={`quality ${quality.level}`}>
@@ -453,17 +551,29 @@ export function ImageResizer() {
             <div className="meme-actions">
               <button type="button" className="btn-secondary" onClick={() => transformImage('rotate')}>Girar 90°</button>
               <button type="button" className="btn-secondary" onClick={() => transformImage('flip')}>Voltear</button>
-              <button type="button" className="btn-secondary" onClick={() => setEdits(DEFAULT_EDITS)}>Restablecer</button>
+              <button type="button" className="btn-secondary" onClick={() => { clearIdeas(); setEdits(DEFAULT_EDITS) }}>Restablecer</button>
             </div>
             {SLIDERS.map(renderSlider)}
             <label className="edit-row">
               Texto de arriba
-              <input type="text" value={edits.top} onChange={(e) => setEdits((prev) => ({ ...prev, top: e.target.value }))} />
+              <input type="text" value={edits.top} onChange={(e) => editText({ top: e.target.value })} />
             </label>
             <label className="edit-row">
               Texto de abajo
-              <input type="text" value={edits.bottom} onChange={(e) => setEdits((prev) => ({ ...prev, bottom: e.target.value }))} />
+              <input type="text" value={edits.bottom} onChange={(e) => editText({ bottom: e.target.value })} />
             </label>
+            <button type="button" className="btn-secondary" disabled={suggesting} onClick={suggest}>
+              {suggesting ? 'Pensando ideas…' : 'Sugerir textos con IA'}
+            </button>
+            <div className="idea-list" aria-live="polite">
+              {suggestError && <p className="idea-error">{suggestError}</p>}
+              {ideas.map((idea) => (
+                <button type="button" key={idea.top + idea.bottom} className="concept-tag" onClick={() => setEdits((prev) => ({ ...prev, ...idea }))}>
+                  <span>{idea.top}</span>
+                  <span>{idea.bottom}</span>
+                </button>
+              ))}
+            </div>
             <label className="edit-row">
               Marca
               <select className="select-aura" value={edits.mark} onChange={(e) => setEdits((prev) => ({ ...prev, mark: e.target.value }))}>

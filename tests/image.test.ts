@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { adjustPixels, cropRect, extractConcepts, outputScale, rateQuality, sharpness, CONFIG } from '../app/lib/image.ts'
+import { adjustPixels, cropRect, extractConcepts, outputScale, rateQuality, rankPlatforms, sharpness, CONFIG } from '../app/lib/image.ts'
 
 test('cropRect: wide image to 9:16 keeps full height, centered', () => {
   const r = cropRect(1920, 1080, { x: 0.5, y: 0.5 }, 'TIKTOK')
@@ -88,4 +88,23 @@ test('rateQuality: small or blurry images are flagged', () => {
   assert.deepEqual(rateQuality(7.5, 8000), { level: 'baja', blurry: false })
   assert.deepEqual(rateQuality(1, 5), { level: 'media', blurry: true })
   assert.deepEqual(rateQuality(1.5, 5), { level: 'baja', blurry: true })
+})
+
+test('rankPlatforms: the first one follows the shape, and the resolution when two are close', () => {
+  const best = (w: number, h: number) => rankPlatforms(w, h)[0].key
+  assert.equal(best(1080, 1920), 'TIKTOK')
+  assert.equal(best(1080, 1350), 'INSTAGRAM_POST')
+  assert.equal(best(144, 144), 'INSTAGRAM_POST')
+  assert.equal(best(3840, 1600), 'LINKEDIN_BANNER')
+  assert.equal(best(1920, 1080), 'X_POST')
+  assert.equal(best(1200, 675), 'LINKEDIN_BANNER') // en X habría que ampliarla
+})
+
+test('rankPlatforms: crops when little is lost, otherwise shows the whole image', () => {
+  const square = rankPlatforms(1080, 1080)
+  assert.equal(square.length, 4)
+  assert.deepEqual([square[0].kept, square[0].fit, square[0].scale], [1, false, 1])
+  assert.ok(square.slice(1).every((o) => o.fit && o.kept < 0.6 && o.scale <= 1))
+  const linkedin = rankPlatforms(1600, 900).find((o) => o.key === 'LINKEDIN_BANNER')
+  assert.equal(linkedin?.fit, false)
 })
