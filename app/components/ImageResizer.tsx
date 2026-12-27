@@ -14,9 +14,15 @@ const AURA_OPACITY = 0.85
 
 const CENTER = { x: 0.5, y: 0.5 }
 
+// Marcas para firmar los memes, en public/marcas
+const MARKS = [
+  { name: 'Ojos rojos', url: '/marcas/ojos-rojos.png' },
+  { name: 'Ola naranja', url: '/marcas/ola-naranja.png' },
+]
+
 const DEFAULT_EDITS = {
   zoom: 1, brightness: 100, contrast: 100, saturation: 100,
-  fit: false, aura: true, top: '', bottom: '', band: false,
+  fit: false, aura: true, top: '', bottom: '', band: false, mark: '',
 }
 
 const SLIDERS = [
@@ -54,6 +60,7 @@ export function ImageResizer() {
   const [source, setSource] = useState<File | null>(null)
   const [focal, setFocal] = useState(CENTER)
   const [edits, setEdits] = useState(DEFAULT_EDITS)
+  const [markImage, setMarkImage] = useState<HTMLImageElement | null>(null)
   const [ocrResult, setOcrResult] = useState<OcrResult | null>(null)
   const [isDragging, setIsDragging] = useState(false)
 
@@ -101,6 +108,17 @@ export function ImageResizer() {
     ctx.restore()
   }, [])
 
+  // Cargar la marca elegida
+  useEffect(() => {
+    setMarkImage(null)
+    if (!edits.mark) return
+    const img = new Image()
+    img.onload = () => setMarkImage(img)
+    img.onerror = () => log('No se pudo cargar la marca.', 'error')
+    img.src = edits.mark
+    return () => { img.onload = img.onerror = null }
+  }, [edits.mark, log])
+
   // Redibujar con cada cambio de imagen, formato, foco o edición
   useEffect(() => {
     const canvas = canvasRef.current
@@ -128,9 +146,17 @@ export function ImageResizer() {
       adjustPixels(pixels.data, edits)
       ctx.putImageData(pixels, 0, 0)
     }
-    drawMemeText(ctx, width, height, edits.top, edits.bottom, edits.band)
+    const bottomHeight = drawMemeText(ctx, width, height, edits.top, edits.bottom, edits.band)
+    if (markImage) {
+      // Esquina inferior derecha, por encima del texto de abajo
+      const side = Math.min(width, height)
+      const mw = side * 0.18
+      const mh = mw * markImage.naturalHeight / markImage.naturalWidth
+      const margin = side * 0.03
+      ctx.drawImage(markImage, width - mw - margin, height - bottomHeight - mh - margin, mw, mh)
+    }
     if (edits.aura) applyAura(ctx, width, height)
-  }, [image, platform, focal, edits, applyAura])
+  }, [image, markImage, platform, focal, edits, applyAura])
 
   // OCR con Tesseract
   const runOcr = useCallback(async (file: File, job: number) => {
@@ -431,6 +457,13 @@ export function ImageResizer() {
             <label className="edit-row">
               Texto de abajo
               <input type="text" value={edits.bottom} onChange={(e) => setEdits((prev) => ({ ...prev, bottom: e.target.value }))} />
+            </label>
+            <label className="edit-row">
+              Marca
+              <select className="select-aura" value={edits.mark} onChange={(e) => setEdits((prev) => ({ ...prev, mark: e.target.value }))}>
+                <option value="">Sin marca</option>
+                {MARKS.map(({ name, url }) => <option key={url} value={url}>{name}</option>)}
+              </select>
             </label>
             {([['band', 'Franja negra tras el texto'], ['fit', 'Imagen completa, sin recortar'], ['aura', 'Borde Aura']] as const).map(([key, label]) => (
               <label key={key} className="edit-check">

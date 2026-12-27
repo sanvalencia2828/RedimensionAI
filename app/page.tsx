@@ -1,3 +1,5 @@
+import Image from 'next/image'
+import logo from './icon.png'
 import { ConnectButton } from '@/app/components/ConnectButton'
 import { ImageResizer } from '@/app/components/ImageResizer'
 
@@ -9,6 +11,7 @@ export default function Home() {
         <div className="header-top">
           <div className="header-title">
             <h1>
+              <Image src={logo} alt="" className="app-logo" priority />
               ANTIGRAVITY <span className="aura-text">AURA</span>
             </h1>
             <p>Redimensionamiento inteligente para sistemas complejos</p>

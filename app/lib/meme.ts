@@ -45,10 +45,11 @@ export function wrapLines(text: string, maxWidth: number, measure: (s: string) =
   return lines
 }
 
-// Texto de meme arriba y abajo; band pinta una franja negra que tapa el texto original de la plantilla
+// Texto de meme arriba y abajo; devuelve el alto que ocupa el de abajo. band pinta una franja negra que tapa el texto original de la plantilla
 export function drawMemeText(ctx: CanvasRenderingContext2D, w: number, h: number, top: string, bottom: string, band: boolean) {
   const maxWidth = w * 0.92
   const pad = h * 0.02
+  let bottomHeight = 0
   ctx.save()
   ctx.textAlign = 'center'
   ctx.textBaseline = 'middle'
@@ -69,6 +70,7 @@ export function drawMemeText(ctx: CanvasRenderingContext2D, w: number, h: number
     const lineHeight = size * 1.15
     const blockHeight = lines.length * lineHeight + pad * 2
     const y0 = atTop ? 0 : h - blockHeight
+    if (!atTop) bottomHeight = blockHeight
     if (band) {
       ctx.fillStyle = '#000'
       ctx.fillRect(0, y0, w, blockHeight)
@@ -83,4 +85,5 @@ export function drawMemeText(ctx: CanvasRenderingContext2D, w: number, h: number
     })
   }
   ctx.restore()
+  return bottomHeight
 }

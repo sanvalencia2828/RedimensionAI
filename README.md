@@ -18,6 +18,8 @@ Redimensiona capturas técnicas para redes sociales (TikTok/Reels 9:16, Post 1:1
 
 Conectar una wallet es opcional: se detecta cualquiera compatible con EIP-6963 (MetaMask, Brave, Phantom, Coinbase…).
 
+Para cambiar el logo, sustituye `app/icon.png`. Las plantillas están en `public/memes` (lista `BUILTIN` de `MemePanel.tsx`) y las marcas en `public/marcas` (lista `MARKS` de `ImageResizer.tsx`).
+
 ## Desarrollo
 
 ```bash

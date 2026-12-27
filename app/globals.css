@@ -112,6 +112,15 @@ body {
   line-height: 1.1;
 }
 
+.app-logo {
+  display: inline-block;
+  width: 1.2em;
+  height: 1.2em;
+  margin-right: 0.2em;
+  border-radius: 0.2em;
+  vertical-align: middle;
+}
+
 .header-title p {
   margin-top: 0.75rem;
   font-size: 1rem;
