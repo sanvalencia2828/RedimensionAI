@@ -7,7 +7,6 @@ export function Web3Provider({
   children,
 }: {
   children: ReactNode
-  initialState?: unknown
 }) {
   return <>{children}</>
 }

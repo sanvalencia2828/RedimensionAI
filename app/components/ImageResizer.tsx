@@ -1,17 +1,10 @@
 'use client'
 
-import { useState, useRef, useCallback, useEffect } from 'react'
+import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import Tesseract from 'tesseract.js'
-
-// Configuración de plataformas
-const CONFIG = {
-  TIKTOK: { width: 1080, height: 1920, ratio: 9 / 16, label: 'TikTok / Reels' },
-  INSTAGRAM_POST: { width: 1080, height: 1080, ratio: 1 / 1, label: 'Post Cuadrado' },
-  LINKEDIN_BANNER: { width: 1200, height: 627, ratio: 1.91 / 1, label: 'LinkedIn / FB' },
-  X_POST: { width: 1600, height: 900, ratio: 16 / 9, label: 'Twitter (X)' },
-} as const
-
-type PlatformKey = keyof typeof CONFIG
+import { CONFIG, adjustPixels, cropRect, extractConcepts, outputScale, rateQuality, sharpness, type PlatformKey } from '../lib/image'
+import { MARK_POSITIONS, drawMemeText, markRect, type MarkPosition } from '../lib/meme'
+import { MemePanel } from './MemePanel'
 
 // Configuración del efecto Aura
 const AURA_COLOR = '#00FFFF'
@@ -19,11 +12,43 @@ const AURA_BLUR = 40
 const AURA_LINE_WIDTH = 6
 const AURA_OPACITY = 0.85
 
-// Keywords técnicas para OCR
-const TECHNICAL_KEYWORDS: Record<string, number> = {
-  contract: 10, soroban: 10, blockchain: 9, ledger: 8, token: 7, wallet: 7,
-  address: 6, function: 5, class: 5, struct: 5, interface: 5, async: 4,
-  await: 4, return: 3, import: 2, export: 2, const: 2, let: 1, var: 1,
+const CENTER = { x: 0.5, y: 0.5 }
+
+// Marcas para firmar los memes, en public/marcas
+const MARKS = [
+  { name: 'Ojos rojos', url: '/marcas/ojos-rojos.png' },
+  { name: 'Ola', url: '/marcas/ola-naranja.png' },
+]
+
+const DEFAULT_EDITS = {
+  zoom: 1, brightness: 100, contrast: 100, saturation: 100,
+  fit: false, aura: true, top: '', bottom: '', band: false,
+  mark: '', markPosition: 'bottom-right' as MarkPosition, markSize: 18, markOpacity: 100,
+}
+
+const SLIDERS = [
+  { key: 'zoom', label: 'Zoom', min: 1, max: 4, step: 0.1 },
+  { key: 'brightness', label: 'Brillo', min: 0, max: 200, step: 1 },
+  { key: 'contrast', label: 'Contraste', min: 0, max: 200, step: 1 },
+  { key: 'saturation', label: 'Saturación', min: 0, max: 200, step: 1 },
+] as const
+
+const MARK_SLIDERS = [
+  { key: 'markSize', label: 'Tamaño de la marca', min: 5, max: 60, step: 1 },
+  { key: 'markOpacity', label: 'Opacidad de la marca', min: 10, max: 100, step: 1 },
+] as const
+
+// Mide la nitidez a un tamaño parecido al de salida, para que las fotos grandes no tarden
+function measureSharpness(img: HTMLImageElement): number {
+  const scale = Math.min(1, 1080 / Math.max(img.naturalWidth, img.naturalHeight))
+  const canvas = document.createElement('canvas')
+  canvas.width = Math.max(1, Math.round(img.naturalWidth * scale))
+  canvas.height = Math.max(1, Math.round(img.naturalHeight * scale))
+  const ctx = canvas.getContext('2d')
+  if (!ctx) return 0
+  ctx.imageSmoothingQuality = 'high'
+  ctx.drawImage(img, 0, 0, canvas.width, canvas.height)
+  return sharpness(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)
 }
 
 interface OcrResult {
@@ -37,62 +62,44 @@ export function ImageResizer() {
   const [platform, setPlatform] = useState<PlatformKey>('TIKTOK')
   const [status, setStatus] = useState('Esperando archivo…')
   const [statusType, setStatusType] = useState<'default' | 'scanning' | 'success' | 'error'>('default')
-  const [hasImage, setHasImage] = useState(false)
-  const [sourcePreview, setSourcePreview] = useState<string | null>(null)
+  const [image, setImage] = useState<HTMLImageElement | null>(null)
+  const [source, setSource] = useState<File | null>(null)
+  const [focal, setFocal] = useState(CENTER)
+  const [edits, setEdits] = useState(DEFAULT_EDITS)
+  const [markImage, setMarkImage] = useState<HTMLImageElement | null>(null)
   const [ocrResult, setOcrResult] = useState<OcrResult | null>(null)
-  const [isProcessing, setIsProcessing] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
 
   const canvasRef = useRef<HTMLCanvasElement>(null)
   const fileInputRef = useRef<HTMLInputElement>(null)
-  const currentImageRef = useRef<HTMLImageElement | null>(null)
+  // Sube con cada imagen nueva: una carga u OCR anterior que termine tarde se ignora
+  const jobRef = useRef(0)
 
   const log = useCallback((msg: string, type: 'default' | 'scanning' | 'success' | 'error' = 'default') => {
     setStatus(msg)
     setStatusType(type)
   }, [])
 
-  // Cargar imagen
-  const loadImage = useCallback((src: string | File): Promise<HTMLImageElement> => {
-    return new Promise((resolve, reject) => {
-      const img = new Image()
-      img.crossOrigin = 'Anonymous'
-      img.onload = () => resolve(img)
-      img.onerror = () => reject(new Error('Error cargando la imagen'))
-
-      if (src instanceof File) {
-        const url = URL.createObjectURL(src)
-        img.src = url
-        img.addEventListener('load', () => URL.revokeObjectURL(url), { once: true })
-      } else {
-        img.src = src
-      }
-    })
-  }, [])
-
-  // Calcular recorte
-  const cropRect = useCallback((img: HTMLImageElement, focal: { x: number; y: number }, platformKey: PlatformKey) => {
-    const { ratio } = CONFIG[platformKey]
-    const sw = img.naturalWidth
-    const sh = img.naturalHeight
-    const srcRatio = sw / sh
-
-    let cropW: number, cropH: number
-    if (srcRatio > ratio) {
-      cropH = sh
-      cropW = sh * ratio
-    } else {
-      cropW = sw
-      cropH = sw / ratio
+  // Mostrar una imagen; su blob URL vive hasta que otra la sustituye
+  const showImage = useCallback(async (blob: Blob, job: number) => {
+    const img = new Image()
+    img.src = URL.createObjectURL(blob)
+    try {
+      await img.decode()
+    } catch (error) {
+      URL.revokeObjectURL(img.src)
+      throw error
     }
-
-    let sx = focal.x * sw - cropW / 2
-    let sy = focal.y * sh - cropH / 2
-    sx = Math.max(0, Math.min(sx, sw - cropW))
-    sy = Math.max(0, Math.min(sy, sh - cropH))
-
-    return { sx, sy, sw: cropW, sh: cropH }
+    if (job !== jobRef.current) {
+      URL.revokeObjectURL(img.src)
+      return false
+    }
+    setImage(img)
+    setFocal(CENTER)
+    return true
   }, [])
+
+  useEffect(() => () => { if (image) URL.revokeObjectURL(image.src) }, [image])
 
   // Aplicar efecto Aura
   const applyAura = useCallback((ctx: CanvasRenderingContext2D, w: number, h: number) => {
@@ -107,63 +114,75 @@ export function ImageResizer() {
     ctx.restore()
   }, [])
 
-  // Renderizar en canvas
-  const render = useCallback((img: HTMLImageElement, focal: { x: number; y: number }, platformKey: PlatformKey) => {
+  // Cargar la marca elegida
+  useEffect(() => {
+    setMarkImage(null)
+    if (!edits.mark) return
+    const img = new Image()
+    img.onload = () => setMarkImage(img)
+    img.onerror = () => log('No se pudo cargar la marca.', 'error')
+    img.src = edits.mark
+    return () => { img.onload = img.onerror = null }
+  }, [edits.mark, log])
+
+  // Redibujar con cada cambio de imagen, formato, foco o edición
+  useEffect(() => {
     const canvas = canvasRef.current
-    if (!canvas) return
+    const ctx = canvas?.getContext('2d')
+    if (!canvas || !ctx || !image) return
 
-    const ctx = canvas.getContext('2d')
-    if (!ctx) return
-
-    const { width, height } = CONFIG[platformKey]
+    const { width, height } = CONFIG[platform]
     canvas.width = width
     canvas.height = height
+    ctx.imageSmoothingQuality = 'high' // plantillas pequeñas ampliadas
+    ctx.fillStyle = '#000'
+    ctx.fillRect(0, 0, width, height)
 
-    const { sx, sy, sw, sh } = cropRect(img, focal, platformKey)
-    ctx.clearRect(0, 0, width, height)
-    ctx.drawImage(img, sx, sy, sw, sh, 0, 0, width, height)
-    applyAura(ctx, width, height)
-  }, [cropRect, applyAura])
-
-  // Extraer conceptos técnicos del texto OCR
-  const extractConcepts = useCallback((text: string): string[] => {
-    if (!text) return []
-    const patterns = [
-      /\b[A-Z][a-z]+(?:[A-Z][a-z]+)+\b/g,
-      /\b[A-Z]{2,}(?:_[A-Z0-9]+)+\b/g,
-      /\bv?\d+\.\d+(?:\.\d+)?\b/g,
-      /\b(?:API|SDK|UI|UX|OCR|AI|ML|CSS|HTML|HTTP|REST|JSON|XML|SQL|GPU|CPU|CDN|DOM|ESM)\b/g,
-      /\b[a-z][a-z0-9]*(?:_[a-z0-9]+){1,}\b/g,
-      /\b(?:import|export|const|let|var|async|await|class|extends|return|function|typeof|instanceof)\b/g,
-      /#[0-9a-fA-F]{3,6}\b/g,
-      /\b[a-zA-Z_$][a-zA-Z0-9_$]*\(\)/g,
-    ]
-    const found = new Set<string>()
-    for (const pat of patterns) {
-      const m = text.match(pat)
-      if (m) m.forEach((t) => found.add(t.trim()))
+    const { naturalWidth: iw, naturalHeight: ih } = image
+    if (edits.fit) {
+      const scale = Math.min(width / iw, height / ih)
+      ctx.drawImage(image, (width - iw * scale) / 2, (height - ih * scale) / 2, iw * scale, ih * scale)
+    } else {
+      const { sx, sy, sw, sh } = cropRect(iw, ih, focal, platform, edits.zoom)
+      ctx.drawImage(image, sx, sy, sw, sh, 0, 0, width, height)
     }
-    return Array.from(found).filter((t) => t.length > 1)
-  }, [])
+
+    if (edits.brightness !== 100 || edits.contrast !== 100 || edits.saturation !== 100) {
+      const pixels = ctx.getImageData(0, 0, width, height)
+      adjustPixels(pixels.data, edits)
+      ctx.putImageData(pixels, 0, 0)
+    }
+    const textHeights = drawMemeText(ctx, width, height, edits.top, edits.bottom, edits.band)
+    if (markImage) {
+      const { x, y, w, h } = markRect(width, height, markImage.naturalHeight / markImage.naturalWidth, edits.markPosition, edits.markSize, textHeights)
+      ctx.globalAlpha = edits.markOpacity / 100
+      ctx.drawImage(markImage, x, y, w, h)
+      ctx.globalAlpha = 1
+    }
+    if (edits.aura) applyAura(ctx, width, height)
+  }, [image, markImage, platform, focal, edits, applyAura])
 
   // OCR con Tesseract
-  const runOcr = useCallback(async (img: HTMLImageElement) => {
+  const runOcr = useCallback(async (file: File, job: number) => {
     log('Iniciando escaneo de conceptos técnicos…', 'scanning')
 
     try {
-      const result = await Tesseract.recognize(img, 'eng+spa', {
+      const result = await Tesseract.recognize(file, 'eng+spa', {
         logger: (m) => {
-          if (m.status === 'recognizing text') {
+          if (m.status === 'recognizing text' && job === jobRef.current) {
             const pct = Math.round((m.progress ?? 0) * 100)
             log(`Escaneando conceptos técnicos… ${pct}%`, 'scanning')
           }
         },
       })
 
+      if (job !== jobRef.current) return
+
       const rawText = result.data.text?.trim() || ''
       const confidence = (result.data.confidence ?? 0) / 100
       const concepts = extractConcepts(rawText)
-      const words = result.data.words?.length || 0
+      // tesseract.js v7 dropped data.words, so count words from the text
+      const words = rawText.split(/\s+/).filter(Boolean).length
 
       if (rawText.length === 0) {
         setOcrResult({ status: 'empty', confidence: 0, concepts: [], words: 0 })
@@ -174,13 +193,14 @@ export function ImageResizer() {
       }
     } catch (error) {
       console.error('OCR Error:', error)
+      if (job !== jobRef.current) return
       setOcrResult({ status: 'error', confidence: 0, concepts: [], words: 0 })
       log('Error en OCR', 'error')
     }
-  }, [log, extractConcepts])
+  }, [log])
 
-  // Procesar imagen
-  const processImage = useCallback(async (file: File) => {
+  // Procesar imagen; las plantillas de meme no pasan por OCR
+  const processImage = useCallback(async (file: File, ocr = true) => {
     if (!file.type.startsWith('image/')) {
       log('Solo se aceptan imágenes (JPG, PNG, WebP).', 'error')
       return
@@ -191,38 +211,52 @@ export function ImageResizer() {
       return
     }
 
-    setIsProcessing(true)
-    setOcrResult(null)
-    log(`Cargando imagen para ${CONFIG[platform].label}…`, 'scanning')
+    const job = ++jobRef.current
+    log('Cargando imagen…', 'scanning')
 
     try {
-      const url = URL.createObjectURL(file)
-      setSourcePreview(url)
-
-      const img = await loadImage(file)
-      currentImageRef.current = img
-      setHasImage(true)
-
-      log(`Aplicando recorte ${CONFIG[platform].label} y efecto Aura…`, 'scanning')
-      render(img, { x: 0.5, y: 0.5 }, platform)
-
-      log('Vista previa lista — ejecutando OCR técnico…', 'scanning')
-      await runOcr(img)
+      if (!await showImage(file, job)) return
+      setSource(file)
+      if (!ocr) {
+        log('Imagen lista.', 'success')
+        return
+      }
+      setOcrResult(null)
+      await runOcr(file, job)
     } catch (error) {
       console.error('Process error:', error)
-      log('Error procesando la imagen', 'error')
-    } finally {
-      setIsProcessing(false)
+      if (job === jobRef.current) log('Error procesando la imagen', 'error')
     }
-  }, [platform, loadImage, render, runOcr, log])
+  }, [showImage, runOcr, log])
 
-  // Cambiar plataforma
-  const handlePlatformChange = useCallback((newPlatform: PlatformKey) => {
-    setPlatform(newPlatform)
-    if (currentImageRef.current) {
-      render(currentImageRef.current, { x: 0.5, y: 0.5 }, newPlatform)
-    }
-  }, [render])
+  // Girar o voltear: genera una imagen nueva para que la vista previa y el foco coincidan
+  const transformImage = useCallback(async (kind: 'rotate' | 'flip') => {
+    if (!image) return
+    const { naturalWidth: w, naturalHeight: h } = image
+    const canvas = document.createElement('canvas')
+    canvas.width = kind === 'rotate' ? h : w
+    canvas.height = kind === 'rotate' ? w : h
+    const ctx = canvas.getContext('2d')
+    if (!ctx) return
+    if (kind === 'rotate') ctx.setTransform(0, 1, -1, 0, h, 0)
+    else ctx.setTransform(-1, 0, 0, 1, w, 0)
+    ctx.drawImage(image, 0, 0)
+    const job = jobRef.current // sin subirlo: el OCR en curso sigue siendo válido
+    canvas.toBlob((blob) => {
+      if (blob) showImage(blob, job).catch(() => log('No se pudo transformar la imagen.', 'error'))
+    }, 'image/png')
+  }, [image, showImage, log])
+
+  // Las plantillas entran completas para no cortar el meme
+  const applyTemplate = useCallback((file: File) => {
+    setEdits((prev) => ({ ...prev, fit: true }))
+    processImage(file, false)
+  }, [processImage])
+
+  const handleMeme = useCallback((texts: { top: string; bottom: string }, template: File) => {
+    setEdits((prev) => ({ ...prev, ...texts }))
+    applyTemplate(template)
+  }, [applyTemplate])
 
   // Descargar imagen
   const handleDownload = useCallback(async () => {
@@ -263,8 +297,32 @@ export function ImageResizer() {
 
   const handleFileSelect = useCallback((e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0]
+    e.target.value = '' // permite volver a elegir el mismo archivo
     if (file) processImage(file)
   }, [processImage])
+
+  // Punto focal: clic en la imagen original para centrar el recorte ahí
+  const handleFocalClick = useCallback((e: React.MouseEvent<HTMLImageElement>) => {
+    e.stopPropagation()
+    const img = image
+    if (!img) return
+    // object-fit: contain deja márgenes; mapear el clic al área real de la imagen
+    const rect = e.currentTarget.getBoundingClientRect()
+    const scale = Math.min(rect.width / img.naturalWidth, rect.height / img.naturalHeight)
+    const dw = img.naturalWidth * scale
+    const dh = img.naturalHeight * scale
+    const clamp = (v: number) => Math.min(1, Math.max(0, v))
+    setFocal({
+      x: clamp((e.clientX - rect.left - (rect.width - dw) / 2) / dw),
+      y: clamp((e.clientY - rect.top - (rect.height - dh) / 2) / dh),
+    })
+    log('Punto focal actualizado.', 'success')
+  }, [image, log])
+
+  // Calidad de la imagen en el formato elegido
+  const sharp = useMemo(() => image ? measureSharpness(image) : 0, [image])
+  const scale = image ? outputScale(image.naturalWidth, image.naturalHeight, focal, platform, edits.zoom, edits.fit) : 1
+  const quality = rateQuality(scale, sharp)
 
   // Calcular aspect ratio del frame
   const getFrameStyle = useCallback(() => {
@@ -278,23 +336,58 @@ export function ImageResizer() {
     }
   }, [platform])
 
+  const renderSlider = ({ key, label, min, max, step }: (typeof SLIDERS)[number] | (typeof MARK_SLIDERS)[number]) => (
+    <label key={key} className="edit-row">
+      {label}
+      <input
+        type="range"
+        min={min}
+        max={max}
+        step={step}
+        value={edits[key]}
+        disabled={key === 'zoom' && edits.fit}
+        onChange={(e) => setEdits((prev) => ({ ...prev, [key]: Number(e.target.value) }))}
+      />
+    </label>
+  )
+
   return (
     <main className="resizer-grid">
+      <div className="source-column">
       {/* Drop Zone */}
       <div
-        className={`drop-zone ${isDragging ? 'drag-active' : ''} ${sourcePreview ? 'has-preview' : ''}`}
+        className={`drop-zone ${isDragging ? 'drag-active' : ''} ${image ? 'has-preview' : ''}`}
         onDragOver={handleDragOver}
         onDragLeave={handleDragLeave}
         onDrop={handleDrop}
         onClick={() => fileInputRef.current?.click()}
       >
-        {sourcePreview ? (
-          <img src={sourcePreview} alt="Vista previa" className="source-preview" />
+        {image ? (
+          <>
+          <img
+            src={image.src}
+            alt="Vista previa — clic para fijar el punto focal"
+            title="Clic para fijar el punto focal"
+            className="source-preview"
+            style={{ cursor: 'crosshair' }}
+            onClick={handleFocalClick}
+          />
+          <button
+            type="button"
+            className="btn-change-image"
+            onClick={(e) => {
+              e.stopPropagation()
+              fileInputRef.current?.click()
+            }}
+          >
+            Cambiar imagen
+          </button>
+          </>
         ) : (
           <div className="drop-content">
             <span className="icon">➕</span>
             <p>Arrastra tu captura técnica aquí</p>
-            <small>Soporta JPG · PNG · WebP (Max 10 MB)</small>
+            <small>Soporta JPG · PNG · WebP (Max 10 MB) · Clic en la imagen para elegir el foco</small>
           </div>
         )}
         <input
@@ -304,6 +397,14 @@ export function ImageResizer() {
           onChange={handleFileSelect}
           className="file-input"
         />
+      </div>
+
+      <MemePanel
+        ocrConcepts={ocrResult?.concepts ?? []}
+        onMeme={handleMeme}
+        onUseTemplate={applyTemplate}
+        log={log}
+      />
       </div>
 
       {/* Preview + Controls */}
@@ -320,7 +421,7 @@ export function ImageResizer() {
               id="target-format"
               className="select-aura"
               value={platform}
-              onChange={(e) => handlePlatformChange(e.target.value as PlatformKey)}
+              onChange={(e) => setPlatform(e.target.value as PlatformKey)}
             >
               {Object.entries(CONFIG).map(([key, { label }]) => (
                 <option key={key} value={key}>
@@ -330,10 +431,73 @@ export function ImageResizer() {
             </select>
           </div>
 
+          {/* Calidad */}
+          {image && source && (
+            <div className={`quality ${quality.level}`}>
+              <strong>Calidad {quality.level} para {CONFIG[platform].label}</strong>
+              <span>
+                {source.type.replace('image/', '').toUpperCase()} · {image.naturalWidth}×{image.naturalHeight} px · {Math.max(1, Math.round(source.size / 1024))} KB
+              </span>
+              <span>
+                {scale > 1.25
+                  ? `Se amplía ${scale.toFixed(1)} veces: ${scale > 2 ? 'se verá borrosa, busca una versión más grande.' : 'puede perder algo de detalle.'}`
+                  : 'Tiene resolución suficiente.'}
+                {quality.blurry && ' La imagen original parece borrosa.'}
+              </span>
+            </div>
+          )}
+
+          {/* Edición */}
+          <fieldset className="edit-panel" disabled={!image}>
+            <legend>Editar imagen</legend>
+            <div className="meme-actions">
+              <button type="button" className="btn-secondary" onClick={() => transformImage('rotate')}>Girar 90°</button>
+              <button type="button" className="btn-secondary" onClick={() => transformImage('flip')}>Voltear</button>
+              <button type="button" className="btn-secondary" onClick={() => setEdits(DEFAULT_EDITS)}>Restablecer</button>
+            </div>
+            {SLIDERS.map(renderSlider)}
+            <label className="edit-row">
+              Texto de arriba
+              <input type="text" value={edits.top} onChange={(e) => setEdits((prev) => ({ ...prev, top: e.target.value }))} />
+            </label>
+            <label className="edit-row">
+              Texto de abajo
+              <input type="text" value={edits.bottom} onChange={(e) => setEdits((prev) => ({ ...prev, bottom: e.target.value }))} />
+            </label>
+            <label className="edit-row">
+              Marca
+              <select className="select-aura" value={edits.mark} onChange={(e) => setEdits((prev) => ({ ...prev, mark: e.target.value }))}>
+                <option value="">Ninguna</option>
+                {MARKS.map(({ name, url }) => <option key={url} value={url}>{name}</option>)}
+              </select>
+            </label>
+            {edits.mark && (
+              <>
+                <label className="edit-row">
+                  Posición de la marca
+                  <select className="select-aura" value={edits.markPosition} onChange={(e) => setEdits((prev) => ({ ...prev, markPosition: e.target.value as MarkPosition }))}>
+                    {Object.entries(MARK_POSITIONS).map(([key, label]) => <option key={key} value={key}>{label}</option>)}
+                  </select>
+                </label>
+                {MARK_SLIDERS.map(renderSlider)}
+              </>
+            )}
+            {([['band', 'Franja negra tras el texto'], ['fit', 'Imagen completa, sin recortar'], ['aura', 'Borde Aura']] as const).map(([key, label]) => (
+              <label key={key} className="edit-check">
+                <input
+                  type="checkbox"
+                  checked={edits[key]}
+                  onChange={(e) => setEdits((prev) => ({ ...prev, [key]: e.target.checked }))}
+                />
+                {label}
+              </label>
+            ))}
+          </fieldset>
+
           {/* Download Button */}
           <button
             className="btn-primary"
-            disabled={!hasImage || isProcessing}
+            disabled={!image}
             onClick={handleDownload}
           >
             Exportar para {CONFIG[platform].label}
