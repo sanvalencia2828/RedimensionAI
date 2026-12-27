@@ -5,7 +5,7 @@ Redimensiona capturas técnicas para redes sociales (TikTok/Reels 9:16, Post 1:1
 ## Uso
 
 1. Arrastra o selecciona una imagen (JPG/PNG/WebP, máx. 10 MB).
-2. Elige el destino o aplica el **recomendado**, que depende de la forma y la resolución de la imagen. Haz clic en la imagen original para mover el punto focal del recorte.
+2. Elige el destino. La app ordena los cuatro según la forma y la resolución de la imagen, y **Usar** aplica cada uno recortado o con la imagen completa. Haz clic en la imagen original para mover el punto focal del recorte.
 3. Mira el aviso de **calidad**: formato, resolución y nitidez de la imagen para el destino elegido.
 4. Edita si quieres: girar, voltear, zoom, brillo, contraste, saturación, texto, marca (ojos rojos u ola, con posición, tamaño y opacidad) y borde Aura.
 5. Pulsa **Exportar** para descargar el JPG.

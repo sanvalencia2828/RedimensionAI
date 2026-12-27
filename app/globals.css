@@ -1034,6 +1034,26 @@ button.concept-tag {
   border-left-color: var(--cyan);
 }
 
+.advice ol {
+  display: flex;
+  flex-direction: column;
+  gap: 0.5rem;
+  padding: 0;
+  margin: 0.25rem 0;
+  list-style: none;
+}
+
+.advice li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+.advice li strong {
+  display: block;
+}
+
 .quality.media {
   border-left-color: #D29922;
 }

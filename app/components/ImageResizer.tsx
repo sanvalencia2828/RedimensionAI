@@ -2,7 +2,7 @@
 
 import { useState, useRef, useCallback, useEffect, useMemo } from 'react'
 import Tesseract from 'tesseract.js'
-import { CONFIG, adjustPixels, cropRect, extractConcepts, outputScale, rateQuality, recommendPlatform, sharpness, type PlatformKey } from '../lib/image'
+import { CONFIG, adjustPixels, cropRect, extractConcepts, outputScale, rateQuality, rankPlatforms, sharpness, type PlatformKey } from '../lib/image'
 import { MARK_POSITIONS, drawMemeText, markRect, type Concept, type MarkPosition } from '../lib/meme'
 import type { MemeTexts } from '../lib/suggest'
 import { MemePanel } from './MemePanel'
@@ -379,7 +379,7 @@ export function ImageResizer() {
   const { sharp, transparent } = useMemo(() => image ? analyzeImage(image) : { sharp: 0, transparent: false }, [image])
   const scale = image ? outputScale(image.naturalWidth, image.naturalHeight, focal, platform, edits.zoom, edits.fit) : 1
   const quality = rateQuality(scale, sharp)
-  const best = image && recommendPlatform(image.naturalWidth, image.naturalHeight)
+  const shape = image ? image.naturalWidth / image.naturalHeight : 1
 
   // Calcular aspect ratio del frame
   const getFrameStyle = useCallback(() => {
@@ -488,22 +488,44 @@ export function ImageResizer() {
             </select>
           </div>
 
-          {/* Destino recomendado */}
-          {best && source && (
+          {/* Destinos recomendados */}
+          {image && source && (
             <div className="quality advice">
-              <strong>Destino recomendado: {CONFIG[best.key].label}</strong>
-              <span>
-                {best.kept > 0.99 ? 'Tu imagen encaja sin recortes' : `Es el que mejor encaja: conserva el ${Math.round(best.kept * 100)} % de la imagen al recortar`}
-                {best.scale > 1.25 ? `, aunque hay que ampliarla ${best.scale.toFixed(1)} veces.` : ' y tiene resolución suficiente.'}
-              </span>
+              <strong>
+                Tu imagen es {shape > 1.05 ? 'horizontal' : shape < 0.95 ? 'vertical' : 'cuadrada'}. Destinos, del más al menos adecuado:
+              </strong>
+              <ol>
+                {rankPlatforms(image.naturalWidth, image.naturalHeight).map(({ key, kept, fit, scale }) => {
+                  const lost = Math.round((1 - kept) * 100)
+                  const chosen = key === platform && (fit === edits.fit || lost === 0)
+                  return (
+                    <li key={key}>
+                      <span>
+                        <strong>{CONFIG[key].label}</strong>
+                        {lost === 0 ? 'Encaja sin recortes' : fit ? `Mejor completa, con franjas negras en el ${lost} %` : `Recorta solo un ${lost} %`}
+                        {scale > 2 ? `. Se verá borrosa: se amplía ${scale.toFixed(1)} veces.` : scale > 1.25 ? '. Puede perder algo de detalle.' : '.'}
+                      </span>
+                      <button
+                        type="button"
+                        className="btn-secondary"
+                        disabled={chosen}
+                        aria-label={`${chosen ? 'Elegido' : 'Usar'}: ${CONFIG[key].label}`}
+                        onClick={() => {
+                          setPlatform(key)
+                          setEdits((prev) => ({ ...prev, fit }))
+                        }}
+                      >
+                        {chosen ? 'Elegido' : 'Usar'}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ol>
               {source.type === 'image/png' && (
                 <span>
                   {transparent ? 'Tu PNG tiene transparencia: ese fondo saldrá negro, porque se exporta en JPG.' : 'Tu PNG se exportará en JPG.'}
                 </span>
               )}
-              {best.key === platform
-                ? <span>Ya lo tienes elegido.</span>
-                : <button type="button" className="btn-secondary" onClick={() => setPlatform(best.key)}>Usar este destino</button>}
             </div>
           )}
 

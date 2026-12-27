@@ -86,15 +86,17 @@ export function rateQuality(scale: number, sharp: number) {
   return { level, blurry } as const
 }
 
-// Destino que menos recorta y menos amplía. kept: parte de la imagen que se conserva al recortar, de 0 a 1
-export function recommendPlatform(sw: number, sh: number) {
-  const options = (Object.keys(CONFIG) as PlatformKey[]).map((key) => {
-    const crop = cropRect(sw, sh, { x: 0.5, y: 0.5 }, key)
+// Destinos del más al menos adecuado, cada uno con la forma de usarlo que mejor le va.
+// kept: con recorte, la parte de la imagen que se conserva; con fit, la parte del lienzo que ocupa
+export function rankPlatforms(sw: number, sh: number) {
+  const center = { x: 0.5, y: 0.5 }
+  return (Object.keys(CONFIG) as PlatformKey[]).map((key) => {
+    const crop = cropRect(sw, sh, center, key)
     const kept = (crop.sw * crop.sh) / (sw * sh)
-    const scale = CONFIG[key].width / crop.sw
-    return { key, kept, scale, score: kept / Math.max(1, scale) }
-  })
-  return options.reduce((best, option) => (option.score > best.score ? option : best))
+    const fit = kept < 0.8 // recortar más de un 20 % suele quitar algo importante
+    const scale = outputScale(sw, sh, center, key, 1, fit)
+    return { key, kept, fit, scale, score: kept / Math.max(1, scale) }
+  }).sort((a, b) => b.score - a.score)
 }
 
 // Keywords técnicas para OCR
