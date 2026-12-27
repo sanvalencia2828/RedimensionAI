@@ -6,9 +6,16 @@ Redimensiona capturas técnicas para redes sociales (TikTok/Reels 9:16, Post 1:1
 
 1. Arrastra o selecciona una imagen (JPG/PNG/WebP, máx. 10 MB).
 2. Elige el destino. Haz clic en la imagen original para mover el punto focal del recorte.
-3. Pulsa **Exportar** para descargar el JPG.
+3. Edita si quieres: girar, voltear, zoom, brillo, contraste, saturación, texto y borde Aura.
+4. Pulsa **Exportar** para descargar el JPG.
 
-Conectar una wallet (MetaMask, Coinbase, Phantom) es opcional.
+### Memes del palacio de la memoria
+
+1. **Añadir memes**: tus imágenes quedan guardadas como plantillas en ese navegador.
+2. Los conceptos salen del OCR de tus capturas o de un **JSON de estudio** (`{termino, definicion}` o `{titulo, texto: [...]}`, a cualquier nivel).
+3. Pulsa un concepto: se combina con una plantilla al azar. Cada clic da otra idea y el texto se puede editar.
+
+Conectar una wallet es opcional: se detecta cualquiera compatible con EIP-6963 (MetaMask, Brave, Phantom, Coinbase…).
 
 ## Desarrollo
 
@@ -16,4 +23,5 @@ Conectar una wallet (MetaMask, Coinbase, Phantom) es opcional.
 bun install
 bun dev      # http://localhost:3000
 bun run build
+bun run test
 ```

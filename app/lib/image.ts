@@ -10,7 +10,7 @@ export const CONFIG = {
 export type PlatformKey = keyof typeof CONFIG
 
 // Calcular recorte centrado en el punto focal, sin salirse de la imagen
-export function cropRect(sw: number, sh: number, focal: { x: number; y: number }, platformKey: PlatformKey) {
+export function cropRect(sw: number, sh: number, focal: { x: number; y: number }, platformKey: PlatformKey, zoom = 1) {
   const { ratio } = CONFIG[platformKey]
   const srcRatio = sw / sh
 
@@ -23,12 +23,31 @@ export function cropRect(sw: number, sh: number, focal: { x: number; y: number }
     cropH = sw / ratio
   }
 
+  cropW /= zoom
+  cropH /= zoom
+
   let sx = focal.x * sw - cropW / 2
   let sy = focal.y * sh - cropH / 2
   sx = Math.max(0, Math.min(sx, sw - cropW))
   sy = Math.max(0, Math.min(sy, sh - cropH))
 
   return { sx, sy, sw: cropW, sh: cropH }
+}
+
+// Ajustes en %, 100 = sin cambios
+export interface Adjustments { brightness: number; contrast: number; saturation: number }
+
+// A mano y no con ctx.filter, que Safari no soporta en todas sus versiones
+export function adjustPixels(data: Uint8ClampedArray, { brightness, contrast, saturation }: Adjustments) {
+  const b = brightness / 100
+  const c = contrast / 100
+  const s = saturation / 100
+  for (let i = 0; i < data.length; i += 4) {
+    const gray = 0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]
+    for (let j = i; j < i + 3; j++) {
+      data[j] = ((gray + (data[j] - gray) * s) * b - 128) * c + 128
+    }
+  }
 }
 
 // Keywords técnicas para OCR

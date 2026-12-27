@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cropRect, extractConcepts, CONFIG } from '../app/lib/image.ts'
+import { adjustPixels, cropRect, extractConcepts, CONFIG } from '../app/lib/image.ts'
 
 test('cropRect: wide image to 9:16 keeps full height, centered', () => {
   const r = cropRect(1920, 1080, { x: 0.5, y: 0.5 }, 'TIKTOK')
@@ -50,4 +50,19 @@ test('extractConcepts: deduplicates', () => {
 test('extractConcepts: keywords first, by weight, and safe with "constructor"', () => {
   const c = extractConcepts('constructor import wallet Soroban')
   assert.deepEqual(c, ['soroban', 'wallet', 'import'])
+})
+
+test('cropRect: zoom 2 halves the crop and stays centered', () => {
+  const r = cropRect(1000, 1000, { x: 0.5, y: 0.5 }, 'INSTAGRAM_POST', 2)
+  assert.deepEqual(r, { sx: 250, sy: 250, sw: 500, sh: 500 })
+})
+
+test('adjustPixels: neutral keeps pixels, saturation 0 gives gray, alpha untouched', () => {
+  const neutral = new Uint8ClampedArray([200, 100, 50, 77])
+  adjustPixels(neutral, { brightness: 100, contrast: 100, saturation: 100 })
+  assert.deepEqual([...neutral], [200, 100, 50, 77])
+  const gray = new Uint8ClampedArray([200, 100, 50, 77])
+  adjustPixels(gray, { brightness: 100, contrast: 100, saturation: 0 })
+  assert.ok(gray[0] === gray[1] && gray[1] === gray[2])
+  assert.equal(gray[3], 77)
 })
