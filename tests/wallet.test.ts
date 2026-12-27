@@ -1,30 +1,39 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { findWallet, detectWallets, type WalletProvider } from '../app/lib/wallet.ts'
+import { addWallet, legacyWallet, restoreAddress, watchWallets, type Wallet } from '../app/lib/wallet.ts'
 
-const fake = (flags: Partial<WalletProvider>): WalletProvider => ({
-  request: async () => [],
-  on: () => {},
-  ...flags,
+const fake = (rdns: string): Wallet => ({
+  info: { rdns, name: rdns },
+  provider: { request: async () => ['0xabc'] },
 })
 
-test('findWallet: only MetaMask installed, asking for Phantom returns null', () => {
-  const eth = fake({ isMetaMask: true })
-  assert.equal(findWallet(eth, 'phantom'), null)
-  assert.equal(findWallet(eth, 'metamask'), eth)
-  assert.deepEqual(detectWallets(eth), ['metamask'])
+// Página con wallets que responden a eip6963:requestProvider, como las extensiones reales
+function page(...wallets: Wallet[]) {
+  const target = new EventTarget()
+  const announce = () => wallets.forEach(detail =>
+    target.dispatchEvent(new CustomEvent('eip6963:announceProvider', { detail })))
+  target.addEventListener('eip6963:requestProvider', announce)
+  return { target, announce }
+}
+
+test('watchWallets: lists Brave, MetaMask and Phantom together, without duplicates', () => {
+  const { target, announce } = page(fake('com.brave.wallet'), fake('io.metamask'), fake('app.phantom'))
+  let list: Wallet[] = []
+  const stop = watchWallets(target, w => { list = addWallet(list, w) })
+  announce()
+  assert.deepEqual(list.map(w => w.info.rdns), ['com.brave.wallet', 'io.metamask', 'app.phantom'])
+  stop()
+  list = []
+  announce()
+  assert.equal(list.length, 0)
 })
 
-test('findWallet: picks the matching provider from several', () => {
-  const mm = fake({ isMetaMask: true })
-  const cb = fake({ isCoinbaseWallet: true })
-  const eth = fake({ providers: [mm, cb] })
-  assert.equal(findWallet(eth, 'coinbase'), cb)
-  assert.equal(findWallet(eth, 'phantom'), null)
-  assert.deepEqual(detectWallets(eth), ['metamask', 'coinbase'])
+test('restoreAddress: only the saved wallet reconnects, none after disconnecting', async () => {
+  assert.equal(await restoreAddress(fake('io.metamask'), 'io.metamask'), '0xabc')
+  assert.equal(await restoreAddress(fake('app.phantom'), 'io.metamask'), null)
+  assert.equal(await restoreAddress(fake('io.metamask'), null), null)
 })
 
-test('findWallet: no wallet in the browser', () => {
-  assert.equal(findWallet(undefined, 'metamask'), null)
-  assert.deepEqual(detectWallets(undefined), [])
+test('legacyWallet: null when there is no window.ethereum', () => {
+  assert.equal(legacyWallet(undefined), null)
 })

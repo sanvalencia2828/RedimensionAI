@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useState } from 'react'
-import { findWallet, detectWallets, type WalletProvider } from '@/app/lib/wallet'
+import { addWallet, legacyWallet, restoreAddress, watchWallets, type Wallet, type WalletProvider } from '@/app/lib/wallet'
 
 declare global {
   interface Window {
@@ -9,44 +9,51 @@ declare global {
   }
 }
 
-const INSTALL_URLS: Record<string, string> = {
-  metamask: 'https://metamask.io/download/',
-  coinbase: 'https://www.coinbase.com/wallet',
-  phantom: 'https://phantom.app/download',
-}
+const STORAGE_KEY = 'connectedWallet'
 
-const walletOptions = [
-  { id: 'metamask', name: 'MetaMask', icon: '🦊', color: '#E2761B' },
-  { id: 'coinbase', name: 'Coinbase Wallet', icon: '💰', color: '#0052FF' },
-  { id: 'phantom', name: 'Phantom', icon: '👻', color: '#AB9FF2' },
+const INSTALL_OPTIONS = [
+  { rdns: 'io.metamask', name: 'MetaMask', icon: '🦊', url: 'https://metamask.io/download/' },
+  { rdns: 'com.coinbase.wallet', name: 'Coinbase Wallet', icon: '💰', url: 'https://www.coinbase.com/wallet' },
+  { rdns: 'app.phantom', name: 'Phantom', icon: '👻', url: 'https://phantom.app/download' },
 ]
 
 const truncateAddress = (addr: string) => `${addr.slice(0, 6)}...${addr.slice(-4)}`
 
 export function ConnectButton() {
   const [address, setAddress] = useState<string | null>(null)
+  const [provider, setProvider] = useState<WalletProvider | null>(null)
   const [isConnecting, setIsConnecting] = useState(false)
   const [showModal, setShowModal] = useState(false)
-  // En estado (no en render) para no romper la hidratación: window no existe en el servidor
-  const [availableWallets, setAvailableWallets] = useState<string[]>([])
+  const [wallets, setWallets] = useState<Wallet[]>([])
 
+  // Detectar wallets y restaurar solo la que quedó conectada
   useEffect(() => {
-    setAvailableWallets(detectWallets(window.ethereum))
+    const restore = (wallet: Wallet) => {
+      restoreAddress(wallet, localStorage.getItem(STORAGE_KEY))
+        .then((addr) => {
+          // puede haberse desconectado mientras la wallet respondía
+          if (!addr || localStorage.getItem(STORAGE_KEY) !== wallet.info.rdns) return
+          setProvider(wallet.provider)
+          setAddress(addr)
+        })
+        .catch(() => {})
+    }
+    const legacy = legacyWallet(window.ethereum)
+    if (legacy) restore(legacy)
+    return watchWallets(window, (wallet) => {
+      setWallets((list) => addWallet(list, wallet))
+      restore(wallet)
+    })
   }, [])
 
-  async function connectWallet(walletType: string) {
+  async function connectWallet(wallet: Wallet) {
     setShowModal(false)
-    const provider = findWallet(window.ethereum, walletType)
-    if (!provider) {
-      window.open(INSTALL_URLS[walletType], '_blank')
-      return
-    }
-
     setIsConnecting(true)
     try {
-      const accounts = await provider.request({ method: 'eth_requestAccounts' }) as string[]
+      const accounts = await wallet.provider.request({ method: 'eth_requestAccounts' }) as string[]
       if (accounts?.length) {
-        localStorage.setItem('connectedWallet', walletType)
+        localStorage.setItem(STORAGE_KEY, wallet.info.rdns)
+        setProvider(wallet.provider)
         setAddress(accounts[0])
       }
     } catch (error) {
@@ -58,37 +65,20 @@ export function ConnectButton() {
 
   function disconnect() {
     setAddress(null)
-    localStorage.removeItem('connectedWallet')
+    setProvider(null)
+    localStorage.removeItem(STORAGE_KEY)
   }
 
-  // Restaurar la conexión guardada
+  // Escuchar cambios de cuenta de la wallet conectada
   useEffect(() => {
-    const savedWallet = localStorage.getItem('connectedWallet')
-    if (!savedWallet) return
-    const provider = findWallet(window.ethereum, savedWallet)
     if (!provider) return
-
-    provider.request({ method: 'eth_accounts' })
-      .then((accounts) => {
-        const accs = accounts as string[]
-        if (accs?.length) setAddress(accs[0])
-      })
-      .catch(() => {})
-  }, [])
-
-  // Escuchar cambios de cuenta mientras haya una conectada (también tras el primer connect)
-  useEffect(() => {
-    if (!address) return
-    const provider = findWallet(window.ethereum, localStorage.getItem('connectedWallet') ?? undefined)
-    if (!provider) return
-
     const onAccountsChanged = (accounts: unknown) => {
       const accs = accounts as string[]
       setAddress(accs?.length ? accs[0] : null)
     }
-    provider.on('accountsChanged', onAccountsChanged)
+    provider.on?.('accountsChanged', onAccountsChanged)
     return () => provider.removeListener?.('accountsChanged', onAccountsChanged)
-  }, [address])
+  }, [provider])
 
   // Cerrar el modal con Escape
   useEffect(() => {
@@ -119,6 +109,10 @@ export function ConnectButton() {
       </div>
     )
   }
+
+  // El modal solo se abre en el navegador, así que aquí window siempre existe
+  const legacy = showModal && !wallets.length ? legacyWallet(window.ethereum) : null
+  const detected = legacy ? [legacy] : wallets
 
   return (
     <>
@@ -155,20 +149,37 @@ export function ConnectButton() {
               </button>
             </div>
             <div className="wallet-modal-body">
-              {walletOptions.map(wallet => (
+              {detected.map(wallet => (
                 <button
-                  key={wallet.id}
+                  key={wallet.info.rdns}
                   className="wallet-option"
-                  onClick={() => connectWallet(wallet.id)}
-                  style={{ '--wallet-color': wallet.color } as React.CSSProperties}
+                  onClick={() => connectWallet(wallet)}
                 >
-                  <span className="wallet-option-icon">{wallet.icon}</span>
+                  <span className="wallet-option-icon">
+                    {wallet.info.icon ? <img src={wallet.info.icon} alt="" width={28} height={28} /> : '🔗'}
+                  </span>
                   <div className="wallet-option-info">
-                    <strong>{wallet.name}</strong>
-                    <small>{availableWallets.includes(wallet.id) ? 'Detectado' : 'Instalar'}</small>
+                    <strong>{wallet.info.name}</strong>
+                    <small>Detectado</small>
                   </div>
                   <span className="wallet-option-arrow">→</span>
                 </button>
+              ))}
+              {INSTALL_OPTIONS.filter(o => !detected.some(w => w.info.rdns === o.rdns)).map(option => (
+                <a
+                  key={option.rdns}
+                  className="wallet-option"
+                  href={option.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  <span className="wallet-option-icon">{option.icon}</span>
+                  <div className="wallet-option-info">
+                    <strong>{option.name}</strong>
+                    <small>Instalar</small>
+                  </div>
+                  <span className="wallet-option-arrow">→</span>
+                </a>
               ))}
             </div>
           </div>
