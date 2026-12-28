@@ -12,6 +12,9 @@ export default function Home() {
               ANTIGRAVITY <span className="aura-text">AURA</span>
             </h1>
             <p>Redimensionamiento inteligente para sistemas complejos</p>
+            <p>
+              <a href="/estudio/index.html">Abrir cuaderno de estudio con video →</a>
+            </p>
           </div>
           <div className="wallet-section">
             <ConnectButton />

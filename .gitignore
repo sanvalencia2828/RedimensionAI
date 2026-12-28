@@ -39,3 +39,10 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# cuaderno de estudio: material privado (videos y tu propio JSON) no se sube
+/public/estudio/mi-estudio.json
+/public/estudio/*.mp4
+/public/estudio/*.webm
+/public/estudio/*.mov
+/public/estudio/*.vtt

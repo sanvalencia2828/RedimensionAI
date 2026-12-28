@@ -1,0 +1,79 @@
+{
+ "titulo": "Cuaderno de estudio · Ejemplo",
+ "version": 2,
+ "videos": [
+  {
+   "id": "ejemplo",
+   "archivo": "ejemplo.mp4",
+   "titulo": "Ejemplo: cómo usar el cuaderno",
+   "titulo_original": "How to use the study notebook",
+   "resumen": [
+    "Este es un material de ejemplo para probar el cuaderno. Para usarlo con tus propios videos, pon tu archivo mi-estudio.json y tus videos en public/estudio/ (git los ignora), o usa «Cargar JSON» y «Cargar video».",
+    "Cada video del JSON trae resumen, puntos clave, glosario, preguntas y una transcripción con tiempos en español e inglés."
+   ],
+   "puntos_clave": [
+    { "t": 0, "texto": "Pulsa un minuto para saltar a ese punto del video." },
+    { "t": 5, "texto": "Arrastra el divisor para redimensionar el video y el panel." },
+    { "t": 10, "texto": "Las notas y las imágenes quedan unidas al minuto en que las agregas." }
+   ],
+   "glosario": [
+    { "termino": "Transcripción", "t": 0, "definicion": "El texto de lo que se dice en el video, con su minuto de inicio y fin." },
+    { "termino": "Subtítulos .vtt", "t": 5, "definicion": "Formato de subtítulos que el navegador muestra sobre el video y que puedes descargar." }
+   ],
+   "preguntas": [
+    {
+     "id": "ej1",
+     "t": 5,
+     "pregunta": "¿Dónde pones tu material privado para que no se suba al repositorio?",
+     "opciones": [
+      "En public/estudio/estudio.json",
+      "En public/estudio/mi-estudio.json, que git ignora",
+      "En app/page.tsx",
+      "En el README"
+     ],
+     "correcta": 1,
+     "explicacion": "mi-estudio.json y los videos de public/estudio están en .gitignore; estudio.json es solo el ejemplo público."
+    }
+   ],
+   "transcripcion": [
+    { "inicio": 0, "fin": 5, "en": "This is a sample transcript line.", "es": "Esta es una línea de transcripción de ejemplo." },
+    { "inicio": 5, "fin": 10, "en": "Drag the divider to resize the video.", "es": "Arrastra el divisor para redimensionar el video." },
+    { "inicio": 10, "fin": 15, "en": "Add notes and images at any minute.", "es": "Agrega notas e imágenes en cualquier minuto." }
+   ],
+   "duracion": 15,
+   "idioma_original": "en",
+   "fuente": "Contenido de ejemplo escrito para RedimensionAI."
+  }
+ ],
+ "temas": [
+  {
+   "id": "xy",
+   "titulo": "El problema XY",
+   "concepto": {
+    "titulo": "El problema XY",
+    "texto": [
+     "Pasa cuando alguien pide ayuda con su solución (X) en lugar de contar el problema que de verdad quiere resolver (Y).",
+     "Antes de entregar datos, pregunta qué se quiere resolver. Así encuentras la causa raíz y entregas lo que de verdad ayuda."
+    ],
+    "x": "La solución que la persona ya decidió y pide ejecutar.",
+    "y": "El problema de fondo que quiere resolver."
+   },
+   "preguntas": [
+    {
+     "id": "xy1",
+     "enunciado": "Te piden una lista de clientes para enviarles un descuento porque las ventas bajaron este mes.",
+     "pregunta": "¿Qué conviene hacer primero?",
+     "opciones": [
+      "Preguntar por qué creen que bajaron las ventas y revisar los datos antes de armar la lista.",
+      "Enviar la lista de inmediato, porque la petición es clara.",
+      "Armar la lista y añadir más columnas por si acaso.",
+      "Rechazar la petición."
+     ],
+     "correcta": 0,
+     "explicacion": "El descuento es la solución X; entender por qué bajaron las ventas (Y) evita trabajar sobre una causa equivocada."
+    }
+   ],
+   "fuente": "Texto de ejemplo escrito para RedimensionAI."
+  }
+ ]
+}
